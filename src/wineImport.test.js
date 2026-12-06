@@ -88,6 +88,7 @@ test('reimports a complete app wine export with its metadata and supported type 
     drinkUntil: '2040',
     notes: 'Excellent',
     image: 'data:image/png;base64,abc',
+    imageCrop: { x: 40, y: 25, zoom: 1.6, fit: 'cover' },
     tags: ['favorite'],
     addedAt: '2024-03-04T05:06:07.000Z',
   };
@@ -151,4 +152,32 @@ test('checks imported positions against the configured shelf', () => {
   const none = importWinesFromJson(json, [], () => 'id', { shelf: null });
   assert.deepEqual(none.wines[0].positions, []);
   assert.match(none.messages.join(' '), /no wine rack is set up/);
+});
+
+test('keeps a valid image crop through a JSON export and import', () => {
+  const imageCrop = { x: 50, y: 30, zoom: 1.4, fit: 'cover' };
+  const exported = serializeWinesAsJson([{ ...validWine, image: 'data:image/jpeg;base64,AAAA', imageCrop }]);
+  const result = importWinesFromJson(exported, [], () => 'id');
+
+  assert.deepEqual(result.wines[0].imageCrop, imageCrop);
+  assert.deepEqual(result.messages, []);
+});
+
+test('drops invalid image crops on import and reports them', () => {
+  const wines = [
+    { ...validWine, name: 'Bad Crop', image: 'data:image/jpeg;base64,AAAA', imageCrop: { x: 500, y: 30, zoom: 1, fit: 'cover' } },
+    { ...validWine, name: 'No Image', imageCrop: { x: 50, y: 30, zoom: 1, fit: 'cover' } },
+  ];
+  const result = importWinesFromJson(JSON.stringify(wines), [], () => 'id');
+
+  assert.equal(result.wines.length, 2);
+  assert.equal(result.wines[0].imageCrop, null);
+  assert.equal(result.wines[1].imageCrop, null);
+  assert.equal(result.messages.length, 1);
+  assert.match(result.messages[0], /image crop.*Bad Crop/i);
+});
+
+test('imports wines without an image crop as uncropped', () => {
+  const result = importWinesFromJson(JSON.stringify([validWine]), [], () => 'id');
+  assert.equal(result.wines[0].imageCrop, null);
 });

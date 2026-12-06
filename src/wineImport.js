@@ -1,3 +1,4 @@
+import { sanitizeImageCrop } from './imageCrop.js';
 import { DEFAULT_SHELF, formatPosition, getOccupiedPositions, positionKey, sanitizeImportedPositions } from './winePositions.js';
 
 const REQUIRED_FIELDS = ['name', 'producer', 'region', 'country', 'qty', 'price', 'vintage', 'rating', 'grapes'];
@@ -103,6 +104,12 @@ export function importWinesFromJson(json, existingWines = [], createId = () => c
     if (rejected.length) {
       messages.push(`Ignored shelf positions for ${wine.name}: ${rejected.map(describeRejectedPosition).join(', ')}.`);
     }
+    const image = wine.image ?? '';
+    // A crop only makes sense with a picture; invalid crops fall back to the centred default.
+    const imageCrop = image ? sanitizeImageCrop(wine.imageCrop) : null;
+    if (image && wine.imageCrop != null && !imageCrop) {
+      messages.push(`Ignored invalid image crop for ${wine.name}.`);
+    }
     const id = createId();
     positions.forEach((position) => occupied.set(positionKey(position), { wineId: id, name: wine.name }));
 
@@ -125,7 +132,8 @@ export function importWinesFromJson(json, existingWines = [], createId = () => c
       drinkFrom: wine.drinkFrom ?? '',
       drinkUntil: wine.drinkUntil ?? '',
       notes: wine.notes ?? '',
-      image: wine.image ?? '',
+      image,
+      imageCrop,
       positions,
     });
   });

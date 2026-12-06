@@ -51,6 +51,12 @@ When adding or editing a wine, tap free slots in the shelf grid to give each bot
 
 JSON exports include `positions` as `[{ "row": 2, "slot": 1 }]`. On import, positions outside the configured wine rack, duplicate, already occupied, or surplus positions are dropped and listed in the import message; without a wine rack all positions are dropped. CSV files do not contain positions. The wine rack setting is stored in the browser and is not part of the export.
 
+## Wine pictures
+
+After choosing a picture in the wine form you can choose which part of it is shown: drag the picture to move it, and zoom with the slider, the mouse wheel or two fingers (arrow keys and `+`/`-` work too). The frame shows exactly what the card and the detail view show; all of them use a 3:4 portrait frame. **Show whole picture** shows the complete photo on a neutral background instead of cropping it, and **Reset** goes back to the centred view. Tap the picture in the wine details to see it large and uncropped.
+
+The photo itself is never changed. The crop is stored next to it as `imageCrop`, e.g. `{ "x": 50, "y": 30, "zoom": 1.4, "fit": "cover" }` (focus point in percent, zoom 1–4, `fit` is `cover` or `contain`), and is part of JSON exports. On import, invalid crops are dropped and reported. Wines without `imageCrop` show their picture centred.
+
 ## Exporting wine data
 
 Use the export controls to download all wines, the wines currently visible after search and filtering, or the wines checked for export. The cellar and archive lists support simultaneous filters by country, producer, grape variety, region, and vintage alongside wine type and search. JSON exports preserve each complete wine record, including grapes, notes, images, and other stored metadata; JavaScript date values are serialized as ISO 8601 strings. The JSON shape is described by [`examples/wine-export-schema.json`](examples/wine-export-schema.json). For example:
