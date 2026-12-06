@@ -1,5 +1,22 @@
+import { DEFAULT_SHELF, formatPosition, getOccupiedPositions, positionKey, sanitizeImportedPositions } from './winePositions.js';
+
 const REQUIRED_FIELDS = ['name', 'producer', 'region', 'country', 'qty', 'price', 'vintage', 'rating', 'grapes'];
 const WINE_STYLES = new Set(['red', 'white', 'sparkling', 'rose']);
+const POSITION_REASONS = {
+  invalid: 'invalid',
+  duplicate: 'duplicate',
+  occupied: 'occupied',
+  'too-many': 'more positions than bottles',
+  'no-shelf': 'no wine rack is set up',
+};
+
+const describeRejectedPosition = ({ value, reason }) => {
+  const label = value && typeof value === 'object' && 'row' in value && 'slot' in value
+    ? formatPosition(value)
+    : JSON.stringify(value);
+  return `${label} (${POSITION_REASONS[reason]})`;
+};
+
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 
 const duplicateKey = (wine) => [
@@ -46,7 +63,8 @@ const validateWine = (wine, index) => {
   return null;
 };
 
-export function importWinesFromJson(json, existingWines = [], createId = () => crypto.randomUUID()) {
+// `shelf`: the configured wine rack, or null when there is none.
+export function importWinesFromJson(json, existingWines = [], createId = () => crypto.randomUUID(), { shelf = DEFAULT_SHELF } = {}) {
   let parsed;
   try {
     parsed = JSON.parse(json);
@@ -59,9 +77,12 @@ export function importWinesFromJson(json, existingWines = [], createId = () => c
   }
 
   const knownKeys = new Set(existingWines.map(duplicateKey));
+  // Slots of existing wines and of wines imported earlier in this file.
+  const occupied = getOccupiedPositions(existingWines);
   const wines = [];
   const errors = [];
   const messages = [];
+  let skipped = 0;
 
   parsed.forEach((wine, index) => {
     const validationError = validateWine(wine, index);
@@ -73,14 +94,22 @@ export function importWinesFromJson(json, existingWines = [], createId = () => c
     const key = duplicateKey(wine);
     if (knownKeys.has(key)) {
       messages.push(`Skipped duplicate wine: ${wine.name}.`);
+      skipped += 1;
       return;
     }
 
     knownKeys.add(key);
+    const { positions, rejected } = sanitizeImportedPositions(wine.positions, { qty: wine.qty, occupied, shelf });
+    if (rejected.length) {
+      messages.push(`Ignored shelf positions for ${wine.name}: ${rejected.map(describeRejectedPosition).join(', ')}.`);
+    }
+    const id = createId();
+    positions.forEach((position) => occupied.set(positionKey(position), { wineId: id, name: wine.name }));
+
     const { style, ...metadata } = wine;
     wines.push({
       ...metadata,
-      id: createId(),
+      id,
       name: wine.name.trim(),
       producer: wine.producer.trim(),
       region: wine.region.trim(),
@@ -97,8 +126,9 @@ export function importWinesFromJson(json, existingWines = [], createId = () => c
       drinkUntil: wine.drinkUntil ?? '',
       notes: wine.notes ?? '',
       image: wine.image ?? '',
+      positions,
     });
   });
 
-  return { wines, errors, messages, skipped: messages.length };
+  return { wines, errors, messages, skipped };
 }

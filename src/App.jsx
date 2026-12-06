@@ -13,6 +13,18 @@ import { countActiveFilters, filterWines, getWineFilterOptions } from './wineFil
 import { AutocompleteInput } from './AutocompleteInput.jsx';
 import { suggestGrapes } from './grapeVarieties.js';
 import { regionCountry, regionCountryMismatch, suggestCountries, suggestRegions } from './wineOrigins.js';
+import { ShelfGrid, ShelfLegend } from './ShelfGrid.jsx';
+import { DrinkBottleDialog } from './DrinkBottleDialog.jsx';
+import { ShelfSetupDialog } from './ShelfSetupDialog.jsx';
+import { SHELF_SETTINGS_KEY, parseShelfSettings, shelfFromSettings } from './shelfSettings.js';
+import {
+  drinkBottle,
+  formatPositions,
+  getOccupiedPositions,
+  getPositionError,
+  releaseAllPositions,
+  togglePosition,
+} from './winePositions.js';
 
 const STORAGE_KEY = 'weinkeller-wines-v2';
 
@@ -139,6 +151,41 @@ const T = {
       region: 'Anbaugebiet', country: 'Land', grapes: 'Rebsorten',
     },
     requiredFieldsError: 'Bitte Pflichtfelder ausfüllen.',
+    drinkOne: 'Flasche trinken',
+    restore: 'Wiederherstellen',
+    shelf: 'Regalplätze',
+    shelfPosition: 'Regalplatz',
+    noShelfPosition: 'Kein Platz vergeben',
+    shelfCount: (placed, qty) => `${placed} von ${qty} ${qty === 1 ? 'Flasche hat' : 'Flaschen haben'} einen Platz`,
+    shelfFull: 'Alle Flaschen haben einen Platz. Gib einen Platz frei, um einen anderen zu wählen.',
+    shelfTooMany: (placed, qty) => `Die Menge (${qty}) ist kleiner als die Zahl der Regalplätze (${placed}). Tippe ${placed - qty === 1 ? 'den Platz' : `${placed - qty} Plätze`} an, ${placed - qty === 1 ? 'der' : 'die'} frei werden ${placed - qty === 1 ? 'soll' : 'sollen'}.`,
+    shelfTooManyError: 'Bitte zuerst überzählige Regalplätze freigeben.',
+    shelfNoBottles: 'Setze die Menge auf mindestens 1, um Plätze zu vergeben.',
+    slotFree: 'frei',
+    slotOwn: 'dieser Wein, antippen zum Freigeben',
+    slotTake: 'Flasche von hier entnehmen',
+    slotOther: (name) => `belegt von ${name}`,
+    legendOwn: 'Dieser Wein',
+    legendOther: 'Anderer Wein',
+    legendFree: 'Frei',
+    drinkTitle: 'Welche Flasche hast du entnommen?',
+    drinkHelp: 'Tippe den Platz an, aus dem die Flasche stammt. Er wird danach frei.',
+    drinkUnplaced: 'Flasche ohne Regalplatz',
+    shelfSettings: 'Weinregal',
+    shelfSetupTitle: 'Willkommen in deinem Weinkeller',
+    shelfSetupIntro: 'Hast du ein Weinregal mit festen Flaschenplätzen? Dann kannst du jeder Flasche einen Platz zuweisen und sie schneller wiederfinden.',
+    shelfQuestion: 'Hast du ein Weinregal?',
+    shelfYes: 'Ja, ich habe ein Weinregal',
+    shelfNo: 'Nein, kein Weinregal',
+    shelfRows: 'Reihen',
+    shelfSlots: 'Plätze pro Reihe',
+    shelfSizeSummary: (rows, slots) => `${rows} × ${slots} = ${rows * slots} Flaschenplätze`,
+    shelfRangeError: (label, min, max) => `${label}: bitte eine ganze Zahl von ${min} bis ${max} eingeben.`,
+    shelfConflicts: 'Diese Plätze gäbe es im neuen Regal nicht mehr. Gib sie zuerst in den Weinen frei:',
+    shelfNoneConflicts: 'Diese Weine haben noch Regalplätze. Gib sie zuerst in den Weinen frei:',
+    shelfLaterHint: 'Du kannst das später über „Weinregal“ ändern.',
+    shelfStart: 'Los geht’s',
+    shelfSave: 'Speichern',
   },
   en: {
     wineTypes: {
@@ -255,6 +302,41 @@ const T = {
       region: 'region', country: 'country', grapes: 'grapes',
     },
     requiredFieldsError: 'Please fill in the required fields.',
+    drinkOne: 'Drink one',
+    restore: 'Restore',
+    shelf: 'Shelf positions',
+    shelfPosition: 'Shelf position',
+    noShelfPosition: 'No position assigned',
+    shelfCount: (placed, qty) => `${placed} of ${qty} ${qty === 1 ? 'bottle has' : 'bottles have'} a position`,
+    shelfFull: 'Every bottle has a position. Release one to choose another.',
+    shelfTooMany: (placed, qty) => `The quantity (${qty}) is lower than the number of shelf positions (${placed}). Tap ${placed - qty === 1 ? 'the position' : `${placed - qty} positions`} to release.`,
+    shelfTooManyError: 'Please release the extra shelf positions first.',
+    shelfNoBottles: 'Set the quantity to at least 1 to assign positions.',
+    slotFree: 'free',
+    slotOwn: 'this wine, tap to release',
+    slotTake: 'take the bottle from here',
+    slotOther: (name) => `taken by ${name}`,
+    legendOwn: 'This wine',
+    legendOther: 'Other wine',
+    legendFree: 'Free',
+    drinkTitle: 'Which bottle did you take?',
+    drinkHelp: 'Tap the position the bottle came from. It will be freed.',
+    drinkUnplaced: 'Bottle without a position',
+    shelfSettings: 'Wine rack',
+    shelfSetupTitle: 'Welcome to your wine cellar',
+    shelfSetupIntro: 'Do you have a wine rack with fixed bottle slots? Then you can give every bottle a position and find it faster.',
+    shelfQuestion: 'Do you have a wine rack?',
+    shelfYes: 'Yes, I have a wine rack',
+    shelfNo: 'No wine rack',
+    shelfRows: 'Rows',
+    shelfSlots: 'Slots per row',
+    shelfSizeSummary: (rows, slots) => `${rows} × ${slots} = ${rows * slots} bottle slots`,
+    shelfRangeError: (label, min, max) => `${label}: please enter a whole number from ${min} to ${max}.`,
+    shelfConflicts: 'These positions would no longer exist. Release them in the wines first:',
+    shelfNoneConflicts: 'These wines still have shelf positions. Release them in the wines first:',
+    shelfLaterHint: 'You can change this later under “Wine rack”.',
+    shelfStart: 'Get started',
+    shelfSave: 'Save',
   },
 };
 
@@ -293,6 +375,7 @@ const createDefaultWine = () => ({
   notes: '',
   rating: 0,
   image: '',
+  positions: [],
 });
 
 function CountryFlag({ country }) {
@@ -354,6 +437,11 @@ function App() {
   const [imageError, setImageError] = useState('');
   const [formError, setFormError] = useState('');
   const [labelScan, setLabelScan] = useState(null);
+  const [drinkingId, setDrinkingId] = useState(null);
+  // undefined until the user has answered the wine rack question.
+  const [shelfSettings, setShelfSettings] = useState(() => parseShelfSettings(localStorage.getItem(SHELF_SETTINGS_KEY)));
+  const [shelfDialogOpen, setShelfDialogOpen] = useState(false);
+  const shelf = shelfFromSettings(shelfSettings);
   const labelScanTokenRef = useRef(0);
   const formRef = useRef(form);
   formRef.current = form;
@@ -405,6 +493,11 @@ function App() {
   const archiveWines = useMemo(() => wines.filter((wine) => wine.qty <= 0), [wines]);
   const filterOptions = useMemo(() => getWineFilterOptions(wines), [wines]);
   const knownOrigins = useMemo(() => wines.map(({ region, country }) => ({ region, country })), [wines]);
+  // Slots held by the other wines while the form is open.
+  const otherWinesSlots = useMemo(
+    () => (modalOpen ? getOccupiedPositions(wines, { excludeId: editingId }) : new Map()),
+    [editingId, modalOpen, wines],
+  );
 
   const visibleList = useMemo(() => {
     const list = filterWines(tab === 0 ? cellarWines : archiveWines, {
@@ -489,14 +582,14 @@ function App() {
   }, [selectedWine?.id]);
 
   useEffect(() => {
-    if (!selectedWine || modalOpen || csvDraft) return undefined;
+    if (!selectedWine || modalOpen || csvDraft || drinkingId || shelfDialogOpen) return undefined;
 
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') closeWineDetails();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [selectedWine, modalOpen, csvDraft]);
+  }, [selectedWine, modalOpen, csvDraft, drinkingId, shelfDialogOpen]);
 
   const handleSaveWine = () => {
     const cleaned = { ...form };
@@ -518,6 +611,12 @@ function App() {
     const validationError = getWineFormError(cleaned);
     if (validationError) {
       setFormError(`${t.requiredFieldsError} ${validationError}`);
+      return;
+    }
+    // Never drop positions silently: the user has to release extra slots first.
+    cleaned.positions = Array.isArray(cleaned.positions) ? cleaned.positions : [];
+    if (getPositionError(cleaned)) {
+      setFormError(t.shelfTooManyError);
       return;
     }
 
@@ -562,7 +661,7 @@ function App() {
     setWines((current) => current.map((wine) => {
       if (wine.id !== id) return wine;
       const isArchived = Number(wine.qty || 0) <= 0;
-      return { ...wine, qty: isArchived ? 1 : 0 };
+      return releaseAllPositions({ ...wine, qty: isArchived ? 1 : 0 });
     }));
 
     if (tab === 1) {
@@ -571,12 +670,18 @@ function App() {
     }
   };
 
-  const handleDrinkOne = (id) => {
-    setWines((current) => current.map((wine) => {
-      if (wine.id !== id) return wine;
-      const nextQty = Math.max(0, Number(wine.qty || 0) - 1);
-      return { ...wine, qty: nextQty };
-    }));
+  const drinkFrom = (id, position) => {
+    setWines((current) => current.map((wine) => (wine.id === id ? drinkBottle(wine, position) : wine)));
+    setDrinkingId(null);
+  };
+
+  // With shelf positions, ask which bottle was taken so its slot is freed.
+  const handleDrinkOne = (wine) => {
+    if (shelf && wine.positions?.length) {
+      setDrinkingId(wine.id);
+    } else {
+      drinkFrom(wine.id, null);
+    }
   };
 
   const handleSetRating = (id, value) => {
@@ -599,6 +704,7 @@ function App() {
     resetLabelScan();
     setForm({
       ...wine,
+      positions: wine.positions || [],
       grapes: wine.grapes?.length
         ? wine.grapes.map((grape) => ({ ...grape, id: grape.id || createId() }))
         : [createGrape()],
@@ -654,7 +760,7 @@ function App() {
 
     setIsImporting(true);
     try {
-      const result = importWinesFromJson(await readFileAsText(file), wines, createId);
+      const result = importWinesFromJson(await readFileAsText(file), wines, createId, { shelf });
       if (result.wines.length) {
         setWines((current) => [...result.wines, ...current]);
         setTab(0);
@@ -754,11 +860,32 @@ function App() {
   };
   const regionHintCountry = regionCountryMismatch(form.region, form.country, knownOrigins, { lang });
 
+  const toggleFormPosition = (position) => {
+    setForm((current) => ({
+      ...current,
+      positions: togglePosition(current.positions || [], position, {
+        max: Math.max(0, Number(current.qty || 0)),
+        occupied: otherWinesSlots,
+        shelf,
+      }),
+    }));
+  };
+
   const addGrapeRow = () => {
     setForm((current) => ({
       ...current,
       grapes: [...(current.grapes || []), createGrape()],
     }));
+  };
+
+  const formQty = Math.max(0, Number(form.qty || 0));
+  const formPlaced = form.positions?.length || 0;
+  const drinkingWine = drinkingId ? wines.find((wine) => wine.id === drinkingId) : null;
+
+  const saveShelfSettings = (next) => {
+    localStorage.setItem(SHELF_SETTINGS_KEY, JSON.stringify(next));
+    setShelfSettings(next);
+    setShelfDialogOpen(false);
   };
 
   const pieSegments = Object.entries(stats.typeCounts)
@@ -867,6 +994,7 @@ function App() {
               tabIndex={-1}
             />
           </div>
+          <button className="ghost-button" type="button" onClick={() => setShelfDialogOpen(true)}>{t.shelfSettings}</button>
           <button className="primary-button" onClick={openAddModal}>{t.addWine}</button>
         </div>
       </header>
@@ -1138,6 +1266,21 @@ function App() {
                 </div>
               </div>
 
+              {shelf && Number(selectedWine.qty || 0) > 0 && (
+                <div className="shelf-box">
+                  <div className="shelf-box-text">
+                    <span>{t.shelfPosition}</span>
+                    <strong>{formatPositions(selectedWine.positions) || t.noShelfPosition}</strong>
+                    {selectedWine.positions?.length > 0 && (
+                      <small>{t.shelfCount(selectedWine.positions.length, Number(selectedWine.qty))}</small>
+                    )}
+                  </div>
+                  {selectedWine.positions?.length > 0 && (
+                    <ShelfGrid positions={selectedWine.positions} mode="view" labels={t} shelf={shelf} />
+                  )}
+                </div>
+              )}
+
               <div className="notes-box">
                 <h3>{t.tastingNotes}</h3>
                 <p>{selectedWine.notes || t.noWines}</p>
@@ -1156,14 +1299,35 @@ function App() {
 
               <div className="detail-actions">
                 {tab === 0 ? (
-                  <button className="primary-button" onClick={() => handleDrinkOne(selectedWine.id)}>Drink one</button>
+                  <button className="primary-button" onClick={() => handleDrinkOne(selectedWine)}>{t.drinkOne}</button>
                 ) : (
-                  <button className="primary-button" onClick={() => handleToggleArchive(selectedWine.id)}>Restore</button>
+                  <button className="primary-button" onClick={() => handleToggleArchive(selectedWine.id)}>{t.restore}</button>
                 )}
               </div>
             </section>
             </div>
           )}
+
+      {drinkingWine && (
+        <DrinkBottleDialog
+          wine={drinkingWine}
+          labels={t}
+          shelf={shelf}
+          onDrink={(position) => drinkFrom(drinkingWine.id, position)}
+          onCancel={() => setDrinkingId(null)}
+        />
+      )}
+
+      {(shelfSettings === undefined || shelfDialogOpen) && (
+        <ShelfSetupDialog
+          settings={shelfSettings}
+          firstRun={shelfSettings === undefined}
+          wines={wines}
+          labels={t}
+          onSave={saveShelfSettings}
+          onCancel={() => setShelfDialogOpen(false)}
+        />
+      )}
 
       {csvDraft && csvPreview && (
         <div className="modal-backdrop" onClick={() => setCsvDraft(null)}>
@@ -1382,6 +1546,30 @@ function App() {
                   <input value={form.price || ''} onChange={(event) => updateForm('price', event.target.value)} />
                 </label>
               </div>
+
+              {shelf && (
+              <fieldset className="shelf-field">
+                <legend>{t.shelf}</legend>
+                <p id="shelf-field-status" className={formPlaced > formQty ? 'field-error' : 'field-hint'} role={formPlaced > formQty ? 'alert' : undefined}>
+                  {formPlaced > formQty
+                    ? t.shelfTooMany(formPlaced, formQty)
+                    : formQty === 0
+                      ? t.shelfNoBottles
+                      : `${t.shelfCount(formPlaced, formQty)}${formPlaced > 0 ? ` · ${formatPositions(form.positions)}` : ''}`}
+                  {formQty > 0 && formPlaced === formQty && <><br />{t.shelfFull}</>}
+                </p>
+                <ShelfGrid
+                  positions={form.positions || []}
+                  occupied={otherWinesSlots}
+                  canAdd={formPlaced < formQty}
+                  onSelect={toggleFormPosition}
+                  labels={t}
+                  shelf={shelf}
+                  describedBy="shelf-field-status"
+                />
+                <ShelfLegend labels={t} showOther={otherWinesSlots.size > 0} />
+              </fieldset>
+              )}
               <div className="two-column">
                 <label>
                   <span>{t.drinkFrom}</span>

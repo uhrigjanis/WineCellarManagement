@@ -94,5 +94,61 @@ test('reimports a complete app wine export with its metadata and supported type 
   const result = importWinesFromJson(serializeWinesAsJson([cellarWine]), [], () => 'new-id');
 
   assert.deepEqual(result.errors, []);
-  assert.deepEqual(result.wines, [{ ...cellarWine, id: 'new-id' }]);
+  assert.deepEqual(result.wines, [{ ...cellarWine, id: 'new-id', positions: [] }]);
+});
+
+test('keeps valid shelf positions from a JSON import', () => {
+  const result = importWinesFromJson(JSON.stringify([
+    { ...validWine, qty: 2, positions: [{ row: 2, slot: 1 }, { row: 5, slot: 6 }] },
+  ]), [], () => 'new-id');
+
+  assert.deepEqual(result.wines[0].positions, [{ row: 2, slot: 1 }, { row: 5, slot: 6 }]);
+  assert.deepEqual(result.messages, []);
+});
+
+test('drops invalid, occupied and surplus positions on import and reports them', () => {
+  const existing = [{ id: 'old', name: 'Barolo', producer: 'X', vintage: 2010, qty: 1, positions: [{ row: 1, slot: 1 }] }];
+  const result = importWinesFromJson(JSON.stringify([
+    { ...validWine, qty: 1, positions: [{ row: 1, slot: 1 }, { row: 9, slot: 9 }, { row: 3, slot: 3 }, { row: 3, slot: 4 }] },
+    { ...validWine, name: 'Second', positions: [{ row: 3, slot: 3 }] },
+  ]), existing, () => 'new-id');
+
+  assert.deepEqual(result.wines[0].positions, [{ row: 3, slot: 3 }]);
+  assert.deepEqual(result.wines[1].positions, [], 'slots taken earlier in the same file are occupied');
+  const report = result.messages.join(' ');
+  assert.match(report, /Château Margaux/);
+  assert.match(report, /R1\/P1 \(occupied\)/);
+  assert.match(report, /invalid/);
+  assert.match(report, /R3\/P4 \(more positions than bottles\)/);
+  assert.match(report, /Second: .*R3\/P3 \(occupied\)/);
+  assert.equal(result.skipped, 0, 'position notes are not counted as skipped duplicates');
+});
+
+test('imports wines without positions as having no shelf slots', () => {
+  const result = importWinesFromJson(JSON.stringify([validWine]), [], () => 'new-id');
+  assert.deepEqual(result.wines[0].positions, []);
+});
+
+test('archived wines are imported without shelf slots', () => {
+  const result = importWinesFromJson(JSON.stringify([{ ...validWine, qty: 0, positions: [{ row: 1, slot: 1 }] }]), [], () => 'id');
+  assert.deepEqual(result.wines[0].positions, []);
+  assert.match(result.messages.join(' '), /more positions than bottles/);
+});
+
+test('exported positions survive a JSON round trip', () => {
+  const source = [{ ...validWine, id: 'w1', type: 'red', qty: 2, positions: [{ row: 4, slot: 2 }] }];
+  const result = importWinesFromJson(serializeWinesAsJson(source), [], () => 'new-id');
+  assert.deepEqual(result.wines[0].positions, [{ row: 4, slot: 2 }]);
+});
+
+test('checks imported positions against the configured shelf', () => {
+  const json = JSON.stringify([{ ...validWine, qty: 2, positions: [{ row: 2, slot: 2 }, { row: 7, slot: 1 }] }]);
+
+  const small = importWinesFromJson(json, [], () => 'id', { shelf: { rows: 3, slots: 3 } });
+  assert.deepEqual(small.wines[0].positions, [{ row: 2, slot: 2 }]);
+  assert.match(small.messages.join(' '), /R7\/P1 \(invalid\)/);
+
+  const none = importWinesFromJson(json, [], () => 'id', { shelf: null });
+  assert.deepEqual(none.wines[0].positions, []);
+  assert.match(none.messages.join(' '), /no wine rack is set up/);
 });

@@ -826,6 +826,12 @@ h1 {
   color: white;
 }
 
+.ghost-button:disabled,
+.primary-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .ghost-button.danger {
   color: var(--primary);
   border-color: rgba(184,50,50,0.25);
@@ -1202,6 +1208,266 @@ h1 {
   margin-top: 20px;
 }
 
+/* Shelf positions: rows top to bottom, slots left to right. */
+.shelf-field {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  min-width: 0;
+}
+
+.shelf-field legend {
+  padding: 0 6px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.shelf-field .field-hint,
+.shelf-field .field-error {
+  margin: 0;
+}
+
+.shelf-grid {
+  display: grid;
+  grid-template-columns: 2rem repeat(var(--shelf-slots, 6), minmax(28px, 1fr));
+  gap: 4px;
+  max-width: 560px;
+}
+
+/* Wide racks scroll sideways instead of shrinking slots below a tappable size.
+   The padding keeps the focus outline visible inside the scroll area. */
+.shelf-grid-edit,
+.shelf-grid-pick {
+  overflow-x: auto;
+  padding: 3px;
+}
+
+.shelf-axis {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.shelf-cell {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  overflow: hidden;
+}
+
+.shelf-cell-own {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+
+.shelf-cell-other {
+  border-color: var(--border);
+  background: repeating-linear-gradient(135deg, #f1f5f9 0 6px, #e2e8f0 6px 8px);
+  color: #475569;
+}
+
+button.shelf-cell:not(:disabled):hover {
+  border-color: var(--primary);
+}
+
+button.shelf-cell-own:not(:disabled):hover {
+  background: var(--primary-dark);
+}
+
+button.shelf-cell:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+button.shelf-cell:disabled {
+  cursor: not-allowed;
+}
+
+button.shelf-cell-free:disabled {
+  background: var(--panel-alt);
+}
+
+/* In the drink dialog only this wine's bottles can be chosen. */
+.shelf-grid-pick button.shelf-cell-free:disabled {
+  border-style: dashed;
+}
+
+.shelf-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.shelf-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shelf-legend .shelf-cell {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  border-radius: 4px;
+  font-size: 0.6rem;
+}
+
+.shelf-box {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+}
+
+.shelf-box-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.shelf-box-text span {
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.shelf-box-text small {
+  color: var(--muted);
+}
+
+/* Small read-only shelf map in the wine details. */
+.shelf-grid-view {
+  flex: none;
+  grid-template-columns: 1.25rem repeat(var(--shelf-slots, 6), 14px);
+  gap: 2px;
+}
+
+.shelf-grid-view .shelf-axis {
+  font-size: 0.6rem;
+  font-weight: 500;
+}
+
+.shelf-grid-view .shelf-cell {
+  min-height: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+
+.drink-dialog {
+  width: min(480px, 96vw);
+  display: grid;
+  gap: 12px;
+}
+
+.drink-dialog .modal-actions {
+  margin-top: 8px;
+}
+
+.drink-dialog .field-hint {
+  margin: 0;
+}
+
+.shelf-setup {
+  width: min(520px, 96vw);
+  display: grid;
+  gap: 14px;
+}
+
+.shelf-setup .field-hint,
+.shelf-setup .field-error {
+  margin: 0;
+}
+
+.shelf-choice {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.shelf-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shelf-option.selected {
+  border-color: var(--primary);
+  background: #fdf2f2;
+}
+
+.shelf-option input {
+  accent-color: var(--primary);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.shelf-size {
+  display: grid;
+  gap: 10px;
+}
+
+.shelf-size label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.shelf-size input {
+  min-height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.shelf-size input[aria-invalid="true"] {
+  border-color: #dc2626;
+}
+
+.shelf-setup .modal-actions {
+  align-items: center;
+  margin-top: 4px;
+}
+
+.shelf-later {
+  margin-right: auto;
+}
+
 @media (max-width: 920px) {
   .layout {
     grid-template-columns: 1fr;
@@ -1280,6 +1546,32 @@ h1 {
 
   .detail-backdrop {
     align-items: flex-end;
+  }
+
+  /* Keep six shelf columns comfortably tappable on narrow phones. */
+  .modal-backdrop {
+    padding: 8px;
+  }
+
+  .modal-card {
+    padding: 16px;
+  }
+
+  .shelf-field {
+    padding: 12px 10px;
+  }
+
+  .shelf-grid-edit,
+  .shelf-grid-pick {
+    grid-template-columns: 1.5rem repeat(var(--shelf-slots, 6), minmax(28px, 1fr));
+  }
+
+  .shelf-cell {
+    min-height: 40px;
+  }
+
+  .shelf-box {
+    flex-direction: column;
   }
 
   .detail-panel {
