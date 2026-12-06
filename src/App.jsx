@@ -5,6 +5,10 @@ import { downloadWineExport, selectWinesForExport } from './wineExport.js';
 import { readFileAsArrayBuffer, readFileAsText } from './fileReader.js';
 import { getWineFormError } from './wineForm.js';
 import { readImageFile } from './wineImage.js';
+import { toStoredImageCrop } from './imageCrop.js';
+import { WineImage } from './WineImage.jsx';
+import { ImageCropEditor } from './ImageCropEditor.jsx';
+import { ImageLightbox } from './ImageLightbox.jsx';
 import { scanWineLabel } from './labelScan.js';
 import { applyLabelSuggestions } from './labelSuggestions.js';
 import { getCountryFlagEmoji } from './countryFlag.js';
@@ -141,6 +145,14 @@ const T = {
     removePicture: 'Bild entfernen',
     pictureHelp: 'JPG, PNG oder WebP, maximal 5 MB. Bei einem Foto des Etiketts werden erkannte Angaben automatisch eingetragen.',
     pictureError: 'Das Bild konnte nicht gespeichert werden.',
+    cropArea: 'Bildausschnitt',
+    cropHelp: 'Bild ziehen, um es zu verschieben. Zoomen mit dem Regler, dem Mausrad oder zwei Fingern. Der Rahmen zeigt, was in der Karte und der Detailansicht zu sehen ist.',
+    cropHelpWhole: 'Das ganze Bild wird gezeigt. Zum Zuschneiden zoomen oder „Ganzes Bild zeigen“ ausschalten.',
+    cropZoom: 'Zoom',
+    cropShowWhole: 'Ganzes Bild zeigen',
+    cropReset: 'Zurücksetzen',
+    enlargePicture: 'Bild vergrößern',
+    closePicture: 'Bild schließen',
     labelScanBusy: 'Etikett wird gelesen … (beim ersten Mal wird die Texterkennung geladen, ca. 30 MB)',
     labelScanSuccess: (fields) => `Vom Etikett übernommen: ${fields.join(', ')}. Bitte prüfen.`,
     labelScanNothingNew: 'Etikett gelesen – die erkannten Angaben sind bereits ausgefüllt.',
@@ -292,6 +304,14 @@ const T = {
     removePicture: 'Remove picture',
     pictureHelp: 'JPG, PNG, or WebP, up to 5 MB. For a photo of the label, recognised details are filled in automatically.',
     pictureError: 'The picture could not be saved.',
+    cropArea: 'Picture crop',
+    cropHelp: 'Drag the picture to move it. Zoom with the slider, the mouse wheel or two fingers. The frame shows what the card and the detail view show.',
+    cropHelpWhole: 'The whole picture is shown. Zoom in or turn off “Show whole picture” to crop it.',
+    cropZoom: 'Zoom',
+    cropShowWhole: 'Show whole picture',
+    cropReset: 'Reset',
+    enlargePicture: 'Enlarge picture',
+    closePicture: 'Close picture',
     labelScanBusy: 'Reading label … (the first time, text recognition is downloaded, about 30 MB)',
     labelScanSuccess: (fields) => `Taken from the label: ${fields.join(', ')}. Please check.`,
     labelScanNothingNew: 'Label read – the recognised details are already filled in.',
@@ -375,6 +395,7 @@ const createDefaultWine = () => ({
   notes: '',
   rating: 0,
   image: '',
+  imageCrop: null,
   positions: [],
 });
 
@@ -438,6 +459,7 @@ function App() {
   const [formError, setFormError] = useState('');
   const [labelScan, setLabelScan] = useState(null);
   const [drinkingId, setDrinkingId] = useState(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   // undefined until the user has answered the wine rack question.
   const [shelfSettings, setShelfSettings] = useState(() => parseShelfSettings(localStorage.getItem(SHELF_SETTINGS_KEY)));
   const [shelfDialogOpen, setShelfDialogOpen] = useState(false);
@@ -551,6 +573,7 @@ function App() {
 
   const closeWineDetails = () => {
     setSelectedId(null);
+    setLightboxOpen(false);
     detailTriggerRef.current?.focus?.();
     detailTriggerRef.current = null;
   };
@@ -582,14 +605,14 @@ function App() {
   }, [selectedWine?.id]);
 
   useEffect(() => {
-    if (!selectedWine || modalOpen || csvDraft || drinkingId || shelfDialogOpen) return undefined;
+    if (!selectedWine || modalOpen || csvDraft || drinkingId || shelfDialogOpen || lightboxOpen) return undefined;
 
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') closeWineDetails();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [selectedWine, modalOpen, csvDraft, drinkingId, shelfDialogOpen]);
+  }, [selectedWine, modalOpen, csvDraft, drinkingId, shelfDialogOpen, lightboxOpen]);
 
   const handleSaveWine = () => {
     const cleaned = { ...form };
@@ -615,6 +638,7 @@ function App() {
     }
     // Never drop positions silently: the user has to release extra slots first.
     cleaned.positions = Array.isArray(cleaned.positions) ? cleaned.positions : [];
+    cleaned.imageCrop = cleaned.image ? toStoredImageCrop(cleaned.imageCrop) : null;
     if (getPositionError(cleaned)) {
       setFormError(t.shelfTooManyError);
       return;
@@ -719,7 +743,9 @@ function App() {
 
     scanLabel(file);
     try {
-      updateForm('image', await readImageFile(file));
+      const image = await readImageFile(file);
+      // A new picture starts centred again.
+      setForm((current) => ({ ...current, image, imageCrop: null }));
       setImageError('');
     } catch (error) {
       setImageError(error.message || t.pictureError);
@@ -1163,7 +1189,7 @@ function App() {
                   onChange={() => toggleExportSelection(wine.id)}
                 />
                 {wine.image ? (
-                  <img className="wine-image" src={wine.image} alt={wine.name} />
+                  <WineImage className="wine-image" src={wine.image} crop={wine.imageCrop} alt={wine.name} />
                 ) : (
                   <div className="wine-image" style={{ background: TYPE_META[wine.type]?.color || '#cbd5e1' }}>
                     {wine.name?.slice(0, 2).toUpperCase() || 'W'}
@@ -1220,7 +1246,16 @@ function App() {
               </button>
               <div className="detail-header">
                 <div className="detail-title">
-                  {selectedWine.image && <img className="detail-image" src={selectedWine.image} alt={selectedWine.name} />}
+                  {selectedWine.image && (
+                    <button
+                      type="button"
+                      className="detail-image-button"
+                      onClick={() => setLightboxOpen(true)}
+                      aria-label={`${t.enlargePicture}: ${selectedWine.name}`}
+                    >
+                      <WineImage className="detail-image" src={selectedWine.image} crop={selectedWine.imageCrop} alt="" />
+                    </button>
+                  )}
                   <div>
                   <p className="eyebrow">{t.wineTypes[selectedWine.type] || selectedWine.type}</p>
                   <h2 id="wine-detail-title">{selectedWine.name}</h2>
@@ -1307,6 +1342,15 @@ function App() {
             </section>
             </div>
           )}
+
+      {lightboxOpen && selectedWine?.image && (
+        <ImageLightbox
+          src={selectedWine.image}
+          alt={selectedWine.name}
+          labels={t}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
 
       {drinkingWine && (
         <DrinkBottleDialog
@@ -1605,14 +1649,22 @@ function App() {
 
               <div className="picture-field">
                 <span className="field-label">{t.picture}</span>
-                {form.image && <img className="picture-preview" src={form.image} alt={form.name || t.picture} />}
+                {form.image && (
+                  <ImageCropEditor
+                    src={form.image}
+                    crop={form.imageCrop}
+                    alt={form.name || t.picture}
+                    labels={t}
+                    onChange={(imageCrop) => updateForm('imageCrop', imageCrop)}
+                  />
+                )}
                 <div className="picture-actions">
                   <label className="ghost-button small file-button">
                     <span>{t.choosePicture}</span>
                     <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleImageChange} />
                   </label>
                   {form.image && (
-                    <button className="ghost-button small danger" type="button" onClick={() => updateForm('image', '')}>
+                    <button className="ghost-button small danger" type="button" onClick={() => setForm((current) => ({ ...current, image: '', imageCrop: null }))}>
                       {t.removePicture}
                     </button>
                   )}

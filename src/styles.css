@@ -596,10 +596,11 @@ h1 {
 }
 
 .wine-image {
-  width: 62px;
-  height: 62px;
-  flex: 0 0 62px;
-  border-radius: 16px;
+  /* Portrait 3:4, like a bottle photo and like the crop editor's frame. */
+  width: 63px;
+  height: 84px;
+  flex: 0 0 63px;
+  border-radius: 14px;
   display: grid;
   place-items: center;
   color: white;
@@ -797,10 +798,84 @@ h1 {
 }
 
 .detail-image {
-  width: 88px;
-  height: 88px;
-  border-radius: 16px;
-  object-fit: cover;
+  width: 90px;
+  height: 120px;
+  border-radius: 14px;
+}
+
+.detail-image-button {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  cursor: zoom-in;
+}
+
+.detail-image-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* A wine picture in a fixed frame; the crop is applied inline (WineImage). */
+.wine-photo {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background: #e2e8f0;
+}
+
+.wine-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+
+.wine-photo-whole {
+  background: #f1f5f9;
+}
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 56px 16px 16px;
+  background: rgba(15, 23, 42, 0.9);
+  cursor: zoom-out;
+}
+
+.lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  cursor: default;
+}
+
+.lightbox-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.lightbox-close:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.lightbox-close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 .actions, .detail-actions {
@@ -1149,12 +1224,102 @@ h1 {
   color: #334155;
 }
 
-.picture-preview {
-  width: min(240px, 100%);
-  max-height: 180px;
+.crop-editor {
+  display: grid;
+  gap: 8px;
+  max-width: 420px;
+}
+
+/* The whole photo, dimmed, with the visible part lit inside the frame. */
+.crop-stage {
+  position: relative;
+  height: 272px;
+  overflow: hidden;
   border-radius: 14px;
-  object-fit: cover;
-  border: 1px solid var(--border);
+  background: #1e293b;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.crop-stage:active {
+  cursor: grabbing;
+}
+
+.crop-stage-whole,
+.crop-stage-whole:active {
+  cursor: default;
+}
+
+.crop-stage:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.crop-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.crop-frame img {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+
+.crop-ghost {
+  opacity: 0.35;
+}
+
+.crop-window {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #f1f5f9;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.crop-help {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.crop-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 160px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.crop-zoom input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--primary);
+}
+
+.crop-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.crop-buttons [aria-pressed="true"] {
+  border-color: var(--primary);
+  background: #fdf2f2;
+  color: var(--primary-dark);
 }
 
 .picture-actions {

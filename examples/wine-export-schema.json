@@ -47,6 +47,18 @@
       "drinkUntil": { "type": "string" },
       "notes": { "type": "string" },
       "image": { "type": "string" },
+      "imageCrop": {
+        "description": "Visible part of the picture, stored without changing the image itself. x and y are the focus point in percent of the picture, zoom scales the picture around it, fit is cover (cropped to the frame) or contain (whole picture shown). Missing or null shows the picture centred. Invalid values are dropped on import.",
+        "type": ["object", "null"],
+        "required": ["x", "y", "zoom", "fit"],
+        "properties": {
+          "x": { "type": "number", "minimum": 0, "maximum": 100 },
+          "y": { "type": "number", "minimum": 0, "maximum": 100 },
+          "zoom": { "type": "number", "minimum": 1, "maximum": 4 },
+          "fit": { "enum": ["cover", "contain"] }
+        },
+        "additionalProperties": false
+      },
       "positions": {
         "description": "Shelf slots of the individual bottles, at most one per bottle. Shown as R<row>/P<slot>. Rows and slots are limited by the wine rack configured in the app (at most 20 rows and 12 slots). On import, slots outside the rack, duplicate or already occupied slots are dropped and reported.",
         "type": "array",
