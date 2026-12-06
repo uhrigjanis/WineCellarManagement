@@ -47,6 +47,19 @@
       "drinkUntil": { "type": "string" },
       "notes": { "type": "string" },
       "image": { "type": "string" },
+      "positions": {
+        "description": "Shelf slots of the individual bottles, at most one per bottle. Shown as R<row>/P<slot>. On import, invalid, duplicate or already occupied slots are dropped and reported.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["row", "slot"],
+          "properties": {
+            "row": { "type": "integer", "minimum": 1, "maximum": 8 },
+            "slot": { "type": "integer", "minimum": 1, "maximum": 6 }
+          },
+          "additionalProperties": false
+        }
+      },
       "addedAt": { "type": "string", "format": "date-time" },
       "updatedAt": { "type": "string", "format": "date-time" }
     },

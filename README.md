@@ -41,6 +41,14 @@ Use **Import CSV** to preview a spreadsheet export before importing it. Comma-, 
 
 An import never replaces existing cellar data. Wines matching an existing `name`, `producer`, and `vintage` are skipped as duplicates, and invalid entries are reported without blocking valid entries in the same file. See [`examples/wines.json`](examples/wines.json) for JSON and [`examples/cellar.csv`](examples/cellar.csv) for CSV examples.
 
+## Shelf positions
+
+The cellar shelf has 8 rows of 6 slots. When adding or editing a wine, tap free slots in the shelf grid to give each bottle a place (shown as `R3/P4` for row 3, slot 4). A wine can hold at most one slot per bottle; slots of other wines are marked and cannot be chosen, and bottles without a slot are allowed. The wine details list every slot and show them on a small shelf map.
+
+**Drink one** asks which slot the bottle was taken from and frees it. Lowering the quantity below the number of slots asks you to release slots before saving. Archiving (quantity 0) or deleting a wine frees all of its slots.
+
+JSON exports include `positions` as `[{ "row": 2, "slot": 1 }]`. On import, invalid, duplicate, already occupied, or surplus positions are dropped and listed in the import message. CSV files do not contain positions.
+
 ## Exporting wine data
 
 Use the export controls to download all wines, the wines currently visible after search and filtering, or the wines checked for export. The cellar and archive lists support simultaneous filters by country, producer, grape variety, region, and vintage alongside wine type and search. JSON exports preserve each complete wine record, including grapes, notes, images, and other stored metadata; JavaScript date values are serialized as ISO 8601 strings. The JSON shape is described by [`examples/wine-export-schema.json`](examples/wine-export-schema.json). For example:
