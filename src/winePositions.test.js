@@ -146,3 +146,14 @@ test('sanitizing ignores missing positions and keeps only row and slot', () => {
     [{ row: 1, slot: 1 }],
   );
 });
+
+test('no position is valid without a shelf', () => {
+  assert.equal(isValidPosition({ row: 1, slot: 1 }, null), false);
+  assert.deepEqual(togglePosition([], { row: 1, slot: 1 }, { max: 1, shelf: null }), []);
+});
+
+test('imported positions are rejected when no shelf is set up', () => {
+  const { positions, rejected } = sanitizeImportedPositions([{ row: 1, slot: 1 }], { qty: 1, shelf: null });
+  assert.deepEqual(positions, []);
+  assert.deepEqual(rejected, [{ value: { row: 1, slot: 1 }, reason: 'no-shelf' }]);
+});

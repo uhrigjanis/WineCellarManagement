@@ -18,8 +18,10 @@ export const formatPositions = (positions) => (
 
 const inRange = (value, max) => Number.isInteger(value) && value >= 1 && value <= max;
 
+// `shelf` null means there is no wine rack, so no position exists.
 export const isValidPosition = (position, shelf = DEFAULT_SHELF) => Boolean(
-  position
+  shelf
+  && position
   && typeof position === 'object'
   && inRange(position.row, shelf.rows)
   && inRange(position.slot, shelf.slots),
@@ -82,11 +84,12 @@ export function drinkBottle(wine, position) {
 
 /**
  * Keeps only valid, free, unique slots – at most one per bottle.
- * Every dropped value is reported with a reason: invalid | duplicate | occupied | too-many.
+ * Every dropped value is reported with a reason: invalid | duplicate | occupied | too-many | no-shelf.
  */
 export function sanitizeImportedPositions(value, { qty = 0, occupied = new Map(), shelf = DEFAULT_SHELF } = {}) {
   if (value === undefined || value === null) return { positions: [], rejected: [] };
   if (!Array.isArray(value)) return { positions: [], rejected: [{ value, reason: 'invalid' }] };
+  if (!shelf) return { positions: [], rejected: value.map((entry) => ({ value: entry, reason: 'no-shelf' })) };
 
   const positions = [];
   const rejected = [];

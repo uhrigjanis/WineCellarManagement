@@ -41,13 +41,15 @@ Use **Import CSV** to preview a spreadsheet export before importing it. Comma-, 
 
 An import never replaces existing cellar data. Wines matching an existing `name`, `producer`, and `vintage` are skipped as duplicates, and invalid entries are reported without blocking valid entries in the same file. See [`examples/wines.json`](examples/wines.json) for JSON and [`examples/cellar.csv`](examples/cellar.csv) for CSV examples.
 
-## Shelf positions
+## Wine rack and shelf positions
 
-The cellar shelf has 8 rows of 6 slots. When adding or editing a wine, tap free slots in the shelf grid to give each bottle a place (shown as `R3/P4` for row 3, slot 4). A wine can hold at most one slot per bottle; slots of other wines are marked and cannot be chosen, and bottles without a slot are allowed. The wine details list every slot and show them on a small shelf map.
+On the first start the app asks whether you have a wine rack and, if so, how many rows and slots per row it has (1–20 rows, 1–12 slots, default 8 × 6). Without a wine rack, all shelf features stay hidden. You can change the answer later with **Wine rack** in the toolbar; making the rack smaller or removing it is only possible once no wine holds a position that would disappear – the affected wines and positions are listed.
+
+When adding or editing a wine, tap free slots in the shelf grid to give each bottle a place (shown as `R3/P4` for row 3, slot 4). A wine can hold at most one slot per bottle; slots of other wines are marked and cannot be chosen, and bottles without a slot are allowed. The wine details list every slot and show them on a small shelf map.
 
 **Drink one** asks which slot the bottle was taken from and frees it. Lowering the quantity below the number of slots asks you to release slots before saving. Archiving (quantity 0) or deleting a wine frees all of its slots.
 
-JSON exports include `positions` as `[{ "row": 2, "slot": 1 }]`. On import, invalid, duplicate, already occupied, or surplus positions are dropped and listed in the import message. CSV files do not contain positions.
+JSON exports include `positions` as `[{ "row": 2, "slot": 1 }]`. On import, positions outside the configured wine rack, duplicate, already occupied, or surplus positions are dropped and listed in the import message; without a wine rack all positions are dropped. CSV files do not contain positions. The wine rack setting is stored in the browser and is not part of the export.
 
 ## Exporting wine data
 

@@ -140,3 +140,15 @@ test('exported positions survive a JSON round trip', () => {
   const result = importWinesFromJson(serializeWinesAsJson(source), [], () => 'new-id');
   assert.deepEqual(result.wines[0].positions, [{ row: 4, slot: 2 }]);
 });
+
+test('checks imported positions against the configured shelf', () => {
+  const json = JSON.stringify([{ ...validWine, qty: 2, positions: [{ row: 2, slot: 2 }, { row: 7, slot: 1 }] }]);
+
+  const small = importWinesFromJson(json, [], () => 'id', { shelf: { rows: 3, slots: 3 } });
+  assert.deepEqual(small.wines[0].positions, [{ row: 2, slot: 2 }]);
+  assert.match(small.messages.join(' '), /R7\/P1 \(invalid\)/);
+
+  const none = importWinesFromJson(json, [], () => 'id', { shelf: null });
+  assert.deepEqual(none.wines[0].positions, []);
+  assert.match(none.messages.join(' '), /no wine rack is set up/);
+});

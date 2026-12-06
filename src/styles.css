@@ -826,6 +826,12 @@ h1 {
   color: white;
 }
 
+.ghost-button:disabled,
+.primary-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .ghost-button.danger {
   color: var(--primary);
   border-color: rgba(184,50,50,0.25);
@@ -1226,9 +1232,17 @@ h1 {
 
 .shelf-grid {
   display: grid;
-  grid-template-columns: 2rem repeat(var(--shelf-slots, 6), minmax(0, 1fr));
+  grid-template-columns: 2rem repeat(var(--shelf-slots, 6), minmax(28px, 1fr));
   gap: 4px;
-  max-width: 420px;
+  max-width: 560px;
+}
+
+/* Wide racks scroll sideways instead of shrinking slots below a tappable size.
+   The padding keeps the focus outline visible inside the scroll area. */
+.shelf-grid-edit,
+.shelf-grid-pick {
+  overflow-x: auto;
+  padding: 3px;
 }
 
 .shelf-axis {
@@ -1379,6 +1393,81 @@ button.shelf-cell-free:disabled {
   margin: 0;
 }
 
+.shelf-setup {
+  width: min(520px, 96vw);
+  display: grid;
+  gap: 14px;
+}
+
+.shelf-setup .field-hint,
+.shelf-setup .field-error {
+  margin: 0;
+}
+
+.shelf-choice {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.shelf-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shelf-option.selected {
+  border-color: var(--primary);
+  background: #fdf2f2;
+}
+
+.shelf-option input {
+  accent-color: var(--primary);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.shelf-size {
+  display: grid;
+  gap: 10px;
+}
+
+.shelf-size label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.shelf-size input {
+  min-height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.shelf-size input[aria-invalid="true"] {
+  border-color: #dc2626;
+}
+
+.shelf-setup .modal-actions {
+  align-items: center;
+  margin-top: 4px;
+}
+
+.shelf-later {
+  margin-right: auto;
+}
+
 @media (max-width: 920px) {
   .layout {
     grid-template-columns: 1fr;
@@ -1472,8 +1561,9 @@ button.shelf-cell-free:disabled {
     padding: 12px 10px;
   }
 
-  .shelf-grid-edit {
-    grid-template-columns: 1.5rem repeat(var(--shelf-slots, 6), minmax(0, 1fr));
+  .shelf-grid-edit,
+  .shelf-grid-pick {
+    grid-template-columns: 1.5rem repeat(var(--shelf-slots, 6), minmax(28px, 1fr));
   }
 
   .shelf-cell {

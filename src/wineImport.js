@@ -1,4 +1,4 @@
-import { formatPosition, getOccupiedPositions, positionKey, sanitizeImportedPositions } from './winePositions.js';
+import { DEFAULT_SHELF, formatPosition, getOccupiedPositions, positionKey, sanitizeImportedPositions } from './winePositions.js';
 
 const REQUIRED_FIELDS = ['name', 'producer', 'region', 'country', 'qty', 'price', 'vintage', 'rating', 'grapes'];
 const WINE_STYLES = new Set(['red', 'white', 'sparkling', 'rose']);
@@ -7,6 +7,7 @@ const POSITION_REASONS = {
   duplicate: 'duplicate',
   occupied: 'occupied',
   'too-many': 'more positions than bottles',
+  'no-shelf': 'no wine rack is set up',
 };
 
 const describeRejectedPosition = ({ value, reason }) => {
@@ -62,7 +63,8 @@ const validateWine = (wine, index) => {
   return null;
 };
 
-export function importWinesFromJson(json, existingWines = [], createId = () => crypto.randomUUID()) {
+// `shelf`: the configured wine rack, or null when there is none.
+export function importWinesFromJson(json, existingWines = [], createId = () => crypto.randomUUID(), { shelf = DEFAULT_SHELF } = {}) {
   let parsed;
   try {
     parsed = JSON.parse(json);
@@ -97,7 +99,7 @@ export function importWinesFromJson(json, existingWines = [], createId = () => c
     }
 
     knownKeys.add(key);
-    const { positions, rejected } = sanitizeImportedPositions(wine.positions, { qty: wine.qty, occupied });
+    const { positions, rejected } = sanitizeImportedPositions(wine.positions, { qty: wine.qty, occupied, shelf });
     if (rejected.length) {
       messages.push(`Ignored shelf positions for ${wine.name}: ${rejected.map(describeRejectedPosition).join(', ')}.`);
     }

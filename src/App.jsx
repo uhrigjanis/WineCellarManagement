@@ -15,6 +15,8 @@ import { suggestGrapes } from './grapeVarieties.js';
 import { regionCountry, regionCountryMismatch, suggestCountries, suggestRegions } from './wineOrigins.js';
 import { ShelfGrid, ShelfLegend } from './ShelfGrid.jsx';
 import { DrinkBottleDialog } from './DrinkBottleDialog.jsx';
+import { ShelfSetupDialog } from './ShelfSetupDialog.jsx';
+import { SHELF_SETTINGS_KEY, parseShelfSettings, shelfFromSettings } from './shelfSettings.js';
 import {
   drinkBottle,
   formatPositions,
@@ -169,6 +171,21 @@ const T = {
     drinkTitle: 'Welche Flasche hast du entnommen?',
     drinkHelp: 'Tippe den Platz an, aus dem die Flasche stammt. Er wird danach frei.',
     drinkUnplaced: 'Flasche ohne Regalplatz',
+    shelfSettings: 'Weinregal',
+    shelfSetupTitle: 'Willkommen in deinem Weinkeller',
+    shelfSetupIntro: 'Hast du ein Weinregal mit festen Flaschenplätzen? Dann kannst du jeder Flasche einen Platz zuweisen und sie schneller wiederfinden.',
+    shelfQuestion: 'Hast du ein Weinregal?',
+    shelfYes: 'Ja, ich habe ein Weinregal',
+    shelfNo: 'Nein, kein Weinregal',
+    shelfRows: 'Reihen',
+    shelfSlots: 'Plätze pro Reihe',
+    shelfSizeSummary: (rows, slots) => `${rows} × ${slots} = ${rows * slots} Flaschenplätze`,
+    shelfRangeError: (label, min, max) => `${label}: bitte eine ganze Zahl von ${min} bis ${max} eingeben.`,
+    shelfConflicts: 'Diese Plätze gäbe es im neuen Regal nicht mehr. Gib sie zuerst in den Weinen frei:',
+    shelfNoneConflicts: 'Diese Weine haben noch Regalplätze. Gib sie zuerst in den Weinen frei:',
+    shelfLaterHint: 'Du kannst das später über „Weinregal“ ändern.',
+    shelfStart: 'Los geht’s',
+    shelfSave: 'Speichern',
   },
   en: {
     wineTypes: {
@@ -305,6 +322,21 @@ const T = {
     drinkTitle: 'Which bottle did you take?',
     drinkHelp: 'Tap the position the bottle came from. It will be freed.',
     drinkUnplaced: 'Bottle without a position',
+    shelfSettings: 'Wine rack',
+    shelfSetupTitle: 'Welcome to your wine cellar',
+    shelfSetupIntro: 'Do you have a wine rack with fixed bottle slots? Then you can give every bottle a position and find it faster.',
+    shelfQuestion: 'Do you have a wine rack?',
+    shelfYes: 'Yes, I have a wine rack',
+    shelfNo: 'No wine rack',
+    shelfRows: 'Rows',
+    shelfSlots: 'Slots per row',
+    shelfSizeSummary: (rows, slots) => `${rows} × ${slots} = ${rows * slots} bottle slots`,
+    shelfRangeError: (label, min, max) => `${label}: please enter a whole number from ${min} to ${max}.`,
+    shelfConflicts: 'These positions would no longer exist. Release them in the wines first:',
+    shelfNoneConflicts: 'These wines still have shelf positions. Release them in the wines first:',
+    shelfLaterHint: 'You can change this later under “Wine rack”.',
+    shelfStart: 'Get started',
+    shelfSave: 'Save',
   },
 };
 
@@ -406,6 +438,10 @@ function App() {
   const [formError, setFormError] = useState('');
   const [labelScan, setLabelScan] = useState(null);
   const [drinkingId, setDrinkingId] = useState(null);
+  // undefined until the user has answered the wine rack question.
+  const [shelfSettings, setShelfSettings] = useState(() => parseShelfSettings(localStorage.getItem(SHELF_SETTINGS_KEY)));
+  const [shelfDialogOpen, setShelfDialogOpen] = useState(false);
+  const shelf = shelfFromSettings(shelfSettings);
   const labelScanTokenRef = useRef(0);
   const formRef = useRef(form);
   formRef.current = form;
@@ -546,14 +582,14 @@ function App() {
   }, [selectedWine?.id]);
 
   useEffect(() => {
-    if (!selectedWine || modalOpen || csvDraft || drinkingId) return undefined;
+    if (!selectedWine || modalOpen || csvDraft || drinkingId || shelfDialogOpen) return undefined;
 
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') closeWineDetails();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [selectedWine, modalOpen, csvDraft, drinkingId]);
+  }, [selectedWine, modalOpen, csvDraft, drinkingId, shelfDialogOpen]);
 
   const handleSaveWine = () => {
     const cleaned = { ...form };
@@ -641,7 +677,7 @@ function App() {
 
   // With shelf positions, ask which bottle was taken so its slot is freed.
   const handleDrinkOne = (wine) => {
-    if (wine.positions?.length) {
+    if (shelf && wine.positions?.length) {
       setDrinkingId(wine.id);
     } else {
       drinkFrom(wine.id, null);
@@ -724,7 +760,7 @@ function App() {
 
     setIsImporting(true);
     try {
-      const result = importWinesFromJson(await readFileAsText(file), wines, createId);
+      const result = importWinesFromJson(await readFileAsText(file), wines, createId, { shelf });
       if (result.wines.length) {
         setWines((current) => [...result.wines, ...current]);
         setTab(0);
@@ -830,6 +866,7 @@ function App() {
       positions: togglePosition(current.positions || [], position, {
         max: Math.max(0, Number(current.qty || 0)),
         occupied: otherWinesSlots,
+        shelf,
       }),
     }));
   };
@@ -844,6 +881,12 @@ function App() {
   const formQty = Math.max(0, Number(form.qty || 0));
   const formPlaced = form.positions?.length || 0;
   const drinkingWine = drinkingId ? wines.find((wine) => wine.id === drinkingId) : null;
+
+  const saveShelfSettings = (next) => {
+    localStorage.setItem(SHELF_SETTINGS_KEY, JSON.stringify(next));
+    setShelfSettings(next);
+    setShelfDialogOpen(false);
+  };
 
   const pieSegments = Object.entries(stats.typeCounts)
     .map(([type, qty], index, all) => {
@@ -951,6 +994,7 @@ function App() {
               tabIndex={-1}
             />
           </div>
+          <button className="ghost-button" type="button" onClick={() => setShelfDialogOpen(true)}>{t.shelfSettings}</button>
           <button className="primary-button" onClick={openAddModal}>{t.addWine}</button>
         </div>
       </header>
@@ -1222,7 +1266,7 @@ function App() {
                 </div>
               </div>
 
-              {Number(selectedWine.qty || 0) > 0 && (
+              {shelf && Number(selectedWine.qty || 0) > 0 && (
                 <div className="shelf-box">
                   <div className="shelf-box-text">
                     <span>{t.shelfPosition}</span>
@@ -1232,7 +1276,7 @@ function App() {
                     )}
                   </div>
                   {selectedWine.positions?.length > 0 && (
-                    <ShelfGrid positions={selectedWine.positions} mode="view" labels={t} />
+                    <ShelfGrid positions={selectedWine.positions} mode="view" labels={t} shelf={shelf} />
                   )}
                 </div>
               )}
@@ -1268,8 +1312,20 @@ function App() {
         <DrinkBottleDialog
           wine={drinkingWine}
           labels={t}
+          shelf={shelf}
           onDrink={(position) => drinkFrom(drinkingWine.id, position)}
           onCancel={() => setDrinkingId(null)}
+        />
+      )}
+
+      {(shelfSettings === undefined || shelfDialogOpen) && (
+        <ShelfSetupDialog
+          settings={shelfSettings}
+          firstRun={shelfSettings === undefined}
+          wines={wines}
+          labels={t}
+          onSave={saveShelfSettings}
+          onCancel={() => setShelfDialogOpen(false)}
         />
       )}
 
@@ -1491,6 +1547,7 @@ function App() {
                 </label>
               </div>
 
+              {shelf && (
               <fieldset className="shelf-field">
                 <legend>{t.shelf}</legend>
                 <p id="shelf-field-status" className={formPlaced > formQty ? 'field-error' : 'field-hint'} role={formPlaced > formQty ? 'alert' : undefined}>
@@ -1507,10 +1564,12 @@ function App() {
                   canAdd={formPlaced < formQty}
                   onSelect={toggleFormPosition}
                   labels={t}
+                  shelf={shelf}
                   describedBy="shelf-field-status"
                 />
                 <ShelfLegend labels={t} showOther={otherWinesSlots.size > 0} />
               </fieldset>
+              )}
               <div className="two-column">
                 <label>
                   <span>{t.drinkFrom}</span>

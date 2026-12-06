@@ -3,7 +3,7 @@ import { ShelfGrid } from './ShelfGrid.jsx';
 import { sortPositions } from './winePositions.js';
 
 // Asks which bottle (which shelf slot) was taken out, so that slot can be freed.
-export function DrinkBottleDialog({ wine, labels, onDrink, onCancel }) {
+export function DrinkBottleDialog({ wine, labels, shelf, onDrink, onCancel }) {
   const dialogRef = useRef(null);
   const positions = sortPositions(wine.positions || []);
   const hasUnplacedBottle = Number(wine.qty || 0) > positions.length;
@@ -45,7 +45,7 @@ export function DrinkBottleDialog({ wine, labels, onDrink, onCancel }) {
         </div>
 
         <p id="drink-dialog-help" className="field-hint">{labels.drinkHelp}</p>
-        <ShelfGrid positions={positions} mode="pick" labels={labels} onSelect={onDrink} />
+        <ShelfGrid positions={positions} mode="pick" labels={labels} shelf={shelf} onSelect={onDrink} />
 
         <div className="modal-actions">
           <button className="ghost-button" type="button" onClick={onCancel}>{labels.cancel}</button>
