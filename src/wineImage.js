@@ -17,6 +17,7 @@ export function validateImageFile(file) {
   return { valid: true, error: '' };
 }
 
+// Resolves a downscaled JPEG Blob (max. 1200 px) of the chosen picture.
 export function readImageFile(file) {
   const validation = validateImageFile(file);
   if (!validation.valid) {
@@ -38,10 +39,7 @@ export function readImageFile(file) {
             reject(new Error('The image could not be processed.'));
             return;
           }
-          const compressedReader = new FileReader();
-          compressedReader.onload = () => resolve(compressedReader.result);
-          compressedReader.onerror = () => reject(new Error('The image could not be read.'));
-          compressedReader.readAsDataURL(blob);
+          resolve(blob);
         }, 'image/jpeg', 0.8);
       };
       image.onerror = () => reject(new Error('The image could not be read.'));

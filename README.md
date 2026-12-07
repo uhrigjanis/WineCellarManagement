@@ -21,7 +21,7 @@ Use the Vite dev server (or `npm start`) instead of serving the repo with a gene
 
 Open the repo or a pull request branch with **Code → Codespaces → Create codespace**. The dev container installs dependencies, starts the Vite dev server, and opens port 5173 in a browser tab. If the tab doesn't open, use the **Ports** panel and open port 5173.
 
-Wines are stored in the browser's `localStorage`, so a new codespace starts empty. To get sample wines, use **Import / Export** and import `examples/cellar.csv` (31 wines; download it from the codespace's file explorer first).
+Wines are stored in the browser (`localStorage`, pictures in IndexedDB), so a new codespace starts empty. To get sample wines, use **Import / Export** and import `examples/cellar.csv` (31 wines; download it from the codespace's file explorer first).
 
 ## Production build
 
@@ -89,6 +89,6 @@ Text recognition runs entirely in the browser with [PaddleOCR.js](https://www.np
 
 ## Notes on migration strategy
 
-- The app stores cellar data in `localStorage` under the existing `weinkeller-wines-v2` key, preserving compatibility with the legacy app data model.
+- The app stores cellar data in `localStorage` under the existing `weinkeller-wines-v2` key, preserving compatibility with the legacy app data model. Wine pictures are stored separately in IndexedDB (database `weinkeller-images`, see `src/imageStore.js`); a wine only keeps an `imageId`. Pictures saved inline by older versions are moved there automatically on the next start. JSON exports still contain the pictures inline as data URLs.
 - The project is being developed in a dedicated branch / worktree to keep the migration reviewable and easy to compare against the original app.
 - Core cellar workflows include search, sorting, filtering, add/edit flows, ratings, archive handling, and responsive UI behavior.

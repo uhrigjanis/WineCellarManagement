@@ -9,6 +9,10 @@ import { toStoredImageCrop } from './imageCrop.js';
 import { WineImage } from './WineImage.jsx';
 import { ImageCropEditor } from './ImageCropEditor.jsx';
 import { ImageLightbox } from './ImageLightbox.jsx';
+import { imageStore } from './imageStore.js';
+import { isQuotaError, loadWines, saveWines } from './wineStorage.js';
+import { embedImages, getImageIds, moveInlineImages, removeOrphanImages } from './wineImages.js';
+import { useImageUrls } from './useImageUrls.js';
 import { scanWineLabel } from './labelScan.js';
 import { applyLabelSuggestions } from './labelSuggestions.js';
 import { getCountryFlagEmoji } from './countryFlag.js';
@@ -145,6 +149,10 @@ const T = {
     removePicture: 'Bild entfernen',
     pictureHelp: 'JPG, PNG oder WebP, maximal 5 MB. Bei einem Foto des Etiketts werden erkannte Angaben automatisch eingetragen.',
     pictureError: 'Das Bild konnte nicht gespeichert werden.',
+    storageFull: 'Der Speicher ist voll, die Änderung wurde nicht gespeichert. Exportiere ein Backup und entferne Bilder, die du nicht brauchst.',
+    storageWriteError: 'Die Änderung konnte nicht gespeichert werden. Der Browser erlaubt gerade keinen Zugriff auf den Speicher.',
+    importPicturesFailed: (names) => `Bilder nicht übernommen, weil der Speicher voll ist: ${names.join(', ')}.`,
+    exportError: 'Der Export konnte nicht erstellt werden.',
     cropArea: 'Bildausschnitt',
     cropHelp: 'Bild ziehen, um es zu verschieben. Zoomen mit dem Regler, dem Mausrad oder zwei Fingern. Der Rahmen zeigt, was in der Karte und der Detailansicht zu sehen ist.',
     cropHelpWhole: 'Das ganze Bild wird gezeigt. Zum Zuschneiden zoomen oder „Ganzes Bild zeigen“ ausschalten.',
@@ -304,6 +312,10 @@ const T = {
     removePicture: 'Remove picture',
     pictureHelp: 'JPG, PNG, or WebP, up to 5 MB. For a photo of the label, recognised details are filled in automatically.',
     pictureError: 'The picture could not be saved.',
+    storageFull: 'Storage is full, so the change was not saved. Export a backup and remove pictures you no longer need.',
+    storageWriteError: 'The change could not be saved. The browser does not allow access to storage right now.',
+    importPicturesFailed: (names) => `Pictures not imported because storage is full: ${names.join(', ')}.`,
+    exportError: 'The export could not be created.',
     cropArea: 'Picture crop',
     cropHelp: 'Drag the picture to move it. Zoom with the slider, the mouse wheel or two fingers. The frame shows what the card and the detail view show.',
     cropHelpWhole: 'The whole picture is shown. Zoom in or turn off “Show whole picture” to crop it.',
@@ -394,10 +406,20 @@ const createDefaultWine = () => ({
   grapes: [createGrape()],
   notes: '',
   rating: 0,
-  image: '',
+  imageId: null,
   imageCrop: null,
   positions: [],
 });
+
+// Picture of a wine or of the form: a new upload, a stored picture, or an old inline one.
+const pictureSrc = (wine, imageUrls) => wine.pendingImage?.url
+  ?? (wine.imageId ? imageUrls[wine.imageId] : wine.image)
+  ?? '';
+
+// Asks the browser not to evict our data (mainly Safari/iOS). Best effort.
+const requestPersistentStorage = () => {
+  navigator.storage?.persist?.().catch(() => {});
+};
 
 function CountryFlag({ country }) {
   const flag = getCountryFlagEmoji(country);
@@ -412,19 +434,15 @@ function CountryFlag({ country }) {
 
 function App() {
   const [lang, setLang] = useState('de');
-  const [wines, setWines] = useState(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) {
-      return [];
-    }
-
-    try {
-      const parsed = JSON.parse(stored);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
+  const [wines, setWines] = useState(() => loadWines(localStorage, STORAGE_KEY));
+  const winesRef = useRef(wines);
+  winesRef.current = wines;
+  // 'quota' or 'write' when the last change could not be stored.
+  const [storageError, setStorageError] = useState(null);
+  const imageIds = useMemo(() => getImageIds(wines), [wines]);
+  const imageUrls = useImageUrls(imageStore, imageIds);
+  const imageMigrationRef = useRef(false);
+  const savingRef = useRef(false);
   const [tab, setTab] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
   const [selectedExportIds, setSelectedExportIds] = useState([]);
@@ -467,6 +485,13 @@ function App() {
   const labelScanTokenRef = useRef(0);
   const formRef = useRef(form);
   formRef.current = form;
+  const formPicture = pictureSrc(form, imageUrls);
+  const pendingImageUrl = form.pendingImage?.url;
+
+  // Frees the preview of a new picture once it is replaced, saved or discarded.
+  useEffect(() => () => {
+    if (pendingImageUrl) URL.revokeObjectURL(pendingImageUrl);
+  }, [pendingImageUrl]);
 
   const t = T[lang];
 
@@ -508,8 +533,35 @@ function App() {
   ), [csvDraft, wines]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(wines));
+    const result = saveWines(localStorage, STORAGE_KEY, wines);
+    if (!result.ok) console.error('Saving wines failed', result.error);
+    setStorageError(result.ok ? null : result.quota ? 'quota' : 'write');
   }, [wines]);
+
+  // Once per start: delete pictures no wine refers to, then move pictures of older
+  // versions out of localStorage into the image store.
+  useEffect(() => {
+    if (imageMigrationRef.current) return;
+    imageMigrationRef.current = true;
+
+    (async () => {
+      // Runs before the user can add pictures, so only leftovers of earlier sessions are removed.
+      await removeOrphanImages(winesRef.current, imageStore);
+
+      const legacy = winesRef.current.filter((wine) => 'image' in wine);
+      if (legacy.length) {
+        const result = await moveInlineImages(legacy, imageStore, createId);
+        if (result.failed.length) console.warn('Some pictures could not be moved to IndexedDB', result.failed);
+        const migrated = new Map(legacy.map((wine, index) => [wine.id, { before: wine, after: result.wines[index] }]));
+        // Skip wines the user changed meanwhile; their new picture is cleaned up next start.
+        setWines((current) => current.map((wine) => {
+          const entry = migrated.get(wine.id);
+          return entry && entry.before === wine ? entry.after : wine;
+        }));
+      }
+      if (getImageIds(winesRef.current).length || legacy.length) requestPersistentStorage();
+    })().catch((error) => console.error('Picture migration failed', error));
+  }, []);
 
   const cellarWines = useMemo(() => wines.filter((wine) => wine.qty > 0), [wines]);
   const archiveWines = useMemo(() => wines.filter((wine) => wine.qty <= 0), [wines]);
@@ -614,8 +666,9 @@ function App() {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [selectedWine, modalOpen, csvDraft, drinkingId, shelfDialogOpen, lightboxOpen]);
 
-  const handleSaveWine = () => {
-    const cleaned = { ...form };
+  const handleSaveWine = async () => {
+    if (savingRef.current) return;
+    const { pendingImage, ...cleaned } = form;
     cleaned.name = cleaned.name.trim();
     cleaned.producer = cleaned.producer.trim();
     cleaned.region = cleaned.region.trim();
@@ -638,18 +691,57 @@ function App() {
     }
     // Never drop positions silently: the user has to release extra slots first.
     cleaned.positions = Array.isArray(cleaned.positions) ? cleaned.positions : [];
-    cleaned.imageCrop = cleaned.image ? toStoredImageCrop(cleaned.imageCrop) : null;
     if (getPositionError(cleaned)) {
       setFormError(t.shelfTooManyError);
       return;
     }
 
-    if (editingId) {
-      setWines((current) => current.map((wine) => (wine.id === editingId ? { ...wine, ...cleaned } : wine)));
-    } else {
-      setWines((current) => [{ ...cleaned, id: createId() }, ...current]);
-      setTab(0);
+    // The picture is stored first. The wine is only saved once that worked,
+    // and the form stays open with the user's input if anything fails.
+    savingRef.current = true;
+    try {
+      if (pendingImage) {
+        const imageId = createId();
+        try {
+          await imageStore.saveImage(imageId, pendingImage.blob);
+        } catch (error) {
+          console.error('Saving the picture failed', error);
+          setFormError(isQuotaError(error) ? t.storageFull : t.pictureError);
+          return;
+        }
+        cleaned.imageId = imageId;
+        delete cleaned.image; // replaces an old inline picture
+        requestPersistentStorage();
+      }
+      if (!cleaned.imageId) cleaned.imageId = null;
+      if (!cleaned.image) delete cleaned.image; // only old, not yet migrated wines have one
+      cleaned.imageCrop = cleaned.imageId || cleaned.image ? toStoredImageCrop(cleaned.imageCrop) : null;
+
+      const current = winesRef.current;
+      const previous = editingId ? current.find((wine) => wine.id === editingId) : null;
+      const updateEdited = (wine) => {
+        if (wine.id !== editingId) return wine;
+        const { image, ...rest } = wine; // the form decides whether an old inline picture stays
+        return { ...rest, ...cleaned };
+      };
+      const nextWines = editingId ? current.map(updateEdited) : [{ ...cleaned, id: createId() }, ...current];
+
+      const result = saveWines(localStorage, STORAGE_KEY, nextWines);
+      if (!result.ok) {
+        console.error('Saving wines failed', result.error);
+        if (pendingImage) imageStore.deleteImage(cleaned.imageId).catch(() => {});
+        setFormError(result.quota ? t.storageFull : t.storageWriteError);
+        return;
+      }
+
+      setWines(nextWines);
+      if (previous?.imageId && previous.imageId !== cleaned.imageId) {
+        imageStore.deleteImage(previous.imageId).catch(() => {});
+      }
+    } finally {
+      savingRef.current = false;
     }
+    if (!editingId) setTab(0);
 
     setModalOpen(false);
     setEditingId(null);
@@ -660,19 +752,35 @@ function App() {
   };
 
   const handleDeleteWine = (id) => {
-    setWines((current) => current.filter((wine) => wine.id !== id));
+    const imageId = winesRef.current.find((wine) => wine.id === id)?.imageId;
+    const nextWines = winesRef.current.filter((wine) => wine.id !== id);
+    // Keep the wine (and its picture) if the deletion cannot be stored.
+    const result = saveWines(localStorage, STORAGE_KEY, nextWines);
+    if (!result.ok) {
+      setStorageError(result.quota ? 'quota' : 'write');
+      return;
+    }
+    setWines(nextWines);
+    if (imageId) imageStore.deleteImage(imageId).catch(() => {});
     setSelectedExportIds((current) => current.filter((selectedId) => selectedId !== id));
     if (selectedId === id) setSelectedId(null);
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     const exportWines = selectWinesForExport(
       wines,
       exportScope,
       visibleList.map((wine) => wine.id),
       selectedExportIds,
     );
-    downloadWineExport(exportWines, exportFormat);
+    try {
+      // JSON keeps the pictures inline, as before; CSV has no pictures.
+      const content = exportFormat === 'json' ? await embedImages(exportWines, imageStore) : exportWines;
+      downloadWineExport(content, exportFormat);
+    } catch (error) {
+      console.error('Export failed', error);
+      setImportFeedback({ kind: 'error', text: t.exportError });
+    }
   };
 
   const toggleExportSelection = (id) => {
@@ -728,6 +836,7 @@ function App() {
     resetLabelScan();
     setForm({
       ...wine,
+      pendingImage: null,
       positions: wine.positions || [],
       grapes: wine.grapes?.length
         ? wine.grapes.map((grape) => ({ ...grape, id: grape.id || createId() }))
@@ -743,9 +852,9 @@ function App() {
 
     scanLabel(file);
     try {
-      const image = await readImageFile(file);
-      // A new picture starts centred again.
-      setForm((current) => ({ ...current, image, imageCrop: null }));
+      const blob = await readImageFile(file);
+      // Stored when the wine is saved. A new picture starts centred again.
+      setForm((current) => ({ ...current, pendingImage: { blob, url: URL.createObjectURL(blob) }, imageCrop: null }));
       setImageError('');
     } catch (error) {
       setImageError(error.message || t.pictureError);
@@ -787,6 +896,10 @@ function App() {
     setIsImporting(true);
     try {
       const result = importWinesFromJson(await readFileAsText(file), wines, createId, { shelf });
+      const stored = await moveInlineImages(result.wines, imageStore, createId, { dropFailed: true });
+      result.wines = stored.wines;
+      if (stored.failed.length) result.messages.push(t.importPicturesFailed(stored.failed.map(({ name }) => name)));
+      if (stored.moved) requestPersistentStorage();
       if (result.wines.length) {
         setWines((current) => [...result.wines, ...current]);
         setTab(0);
@@ -1025,6 +1138,12 @@ function App() {
         </div>
       </header>
 
+      {storageError && (
+        <div className="import-feedback error" role="alert">
+          <span>{storageError === 'quota' ? t.storageFull : t.storageWriteError}</span>
+        </div>
+      )}
+
       {importFeedback && (
         <div className={`import-feedback ${importFeedback.kind}`} role="status">
           <span>{importFeedback.text}</span>
@@ -1188,8 +1307,8 @@ function App() {
                   onClick={(event) => event.stopPropagation()}
                   onChange={() => toggleExportSelection(wine.id)}
                 />
-                {wine.image ? (
-                  <WineImage className="wine-image" src={wine.image} crop={wine.imageCrop} alt={wine.name} />
+                {pictureSrc(wine, imageUrls) ? (
+                  <WineImage className="wine-image" src={pictureSrc(wine, imageUrls)} crop={wine.imageCrop} alt={wine.name} />
                 ) : (
                   <div className="wine-image" style={{ background: TYPE_META[wine.type]?.color || '#cbd5e1' }}>
                     {wine.name?.slice(0, 2).toUpperCase() || 'W'}
@@ -1246,14 +1365,14 @@ function App() {
               </button>
               <div className="detail-header">
                 <div className="detail-title">
-                  {selectedWine.image && (
+                  {pictureSrc(selectedWine, imageUrls) && (
                     <button
                       type="button"
                       className="detail-image-button"
                       onClick={() => setLightboxOpen(true)}
                       aria-label={`${t.enlargePicture}: ${selectedWine.name}`}
                     >
-                      <WineImage className="detail-image" src={selectedWine.image} crop={selectedWine.imageCrop} alt="" />
+                      <WineImage className="detail-image" src={pictureSrc(selectedWine, imageUrls)} crop={selectedWine.imageCrop} alt="" />
                     </button>
                   )}
                   <div>
@@ -1343,9 +1462,9 @@ function App() {
             </div>
           )}
 
-      {lightboxOpen && selectedWine?.image && (
+      {lightboxOpen && selectedWine && pictureSrc(selectedWine, imageUrls) && (
         <ImageLightbox
-          src={selectedWine.image}
+          src={pictureSrc(selectedWine, imageUrls)}
           alt={selectedWine.name}
           labels={t}
           onClose={() => setLightboxOpen(false)}
@@ -1649,9 +1768,9 @@ function App() {
 
               <div className="picture-field">
                 <span className="field-label">{t.picture}</span>
-                {form.image && (
+                {formPicture && (
                   <ImageCropEditor
-                    src={form.image}
+                    src={formPicture}
                     crop={form.imageCrop}
                     alt={form.name || t.picture}
                     labels={t}
@@ -1663,8 +1782,8 @@ function App() {
                     <span>{t.choosePicture}</span>
                     <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleImageChange} />
                   </label>
-                  {form.image && (
-                    <button className="ghost-button small danger" type="button" onClick={() => setForm((current) => ({ ...current, image: '', imageCrop: null }))}>
+                  {(formPicture || form.imageId) && (
+                    <button className="ghost-button small danger" type="button" onClick={() => setForm((current) => ({ ...current, image: '', imageId: null, pendingImage: null, imageCrop: null }))}>
                       {t.removePicture}
                     </button>
                   )}
