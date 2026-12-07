@@ -181,3 +181,11 @@ test('imports wines without an image crop as uncropped', () => {
   const result = importWinesFromJson(JSON.stringify([validWine]), [], () => 'id');
   assert.equal(result.wines[0].imageCrop, null);
 });
+
+test('ignores image references from other devices but keeps inline pictures', () => {
+  const image = 'data:image/jpeg;base64,cGl4ZWxz';
+  const json = JSON.stringify([{ ...validWine, image, imageId: 'from-another-device' }]);
+  const [wine] = importWinesFromJson(json, [], () => 'generated-id').wines;
+  assert.equal(wine.image, image);
+  assert.equal('imageId' in wine, false);
+});

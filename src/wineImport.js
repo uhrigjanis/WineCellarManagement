@@ -113,7 +113,8 @@ export function importWinesFromJson(json, existingWines = [], createId = () => c
     const id = createId();
     positions.forEach((position) => occupied.set(positionKey(position), { wineId: id, name: wine.name }));
 
-    const { style, ...metadata } = wine;
+    // imageId only points into this device's image store; pictures travel inline in `image`.
+    const { style, imageId, ...metadata } = wine;
     wines.push({
       ...metadata,
       id,
