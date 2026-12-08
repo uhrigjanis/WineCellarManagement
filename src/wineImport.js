@@ -132,7 +132,7 @@ export function importWinesFromJson(json, existingWines = [], createId = () => c
       cellar: wine.cellar ?? 'Keller 1',
       drinkFrom: wine.drinkFrom ?? '',
       drinkUntil: wine.drinkUntil ?? '',
-      notes: wine.notes ?? '',
+      notes: typeof wine.notes === 'string' || typeof wine.notes === 'number' ? String(wine.notes) : '',
       image,
       imageCrop,
       positions,

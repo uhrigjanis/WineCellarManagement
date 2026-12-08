@@ -14,4 +14,7 @@ test('treats missing or whitespace-only tasting notes as empty', () => {
   assert.equal(hasTastingNotes('  \n\t '), false);
   assert.equal(hasTastingNotes('Kirsche, Tabak'), true);
   assert.equal(hasTastingNotes('  Kirsche  '), true);
+  assert.equal(hasTastingNotes(1995), true, 'numbers from older imports are shown');
+  assert.equal(hasTastingNotes(0), true);
+  assert.equal(hasTastingNotes({}), false);
 });

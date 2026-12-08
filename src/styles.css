@@ -948,6 +948,11 @@ h1 {
   margin-bottom: 10px;
 }
 
+/* Keeps the line breaks typed into the notes field. */
+.notes-box p {
+  white-space: pre-wrap;
+}
+
 /* Placeholder when there are no notes, so it does not read like a real note. */
 .notes-box .notes-empty {
   color: var(--muted);
