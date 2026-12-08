@@ -7,6 +7,15 @@ const IMAGE_DATA_URL = /^data:(image\/[\w.+-]+)(;[^,]*)?,/i;
 
 export const isImageDataUrl = (value) => typeof value === 'string' && IMAGE_DATA_URL.test(value);
 
+// Pictures linked from the web (e.g. from an older import) stay inline: there is nothing to store.
+export const isRemoteImageUrl = (value) => typeof value === 'string' && /^https?:\/\/\S+$/i.test(value.trim());
+
+// True when `moveInlineImages` would change the wine.
+export const needsImageMove = (wine) => 'image' in wine && !isRemoteImageUrl(wine.image);
+
+// Orphans younger than this may belong to a save or import still running in another tab.
+export const ORPHAN_MIN_AGE_MS = 60 * 60 * 1000;
+
 export function dataUrlToBlob(dataUrl) {
   const match = typeof dataUrl === 'string' ? dataUrl.match(IMAGE_DATA_URL) : null;
   if (!match) throw new TypeError('Expected an image data URL.');
@@ -42,10 +51,12 @@ export async function moveInlineImages(wines, store, createId, { dropFailed = fa
 
   // One after another: keeps memory low and stops hammering a full store.
   for (const wine of wines) {
-    if (!('image' in wine)) {
+    if (!needsImageMove(wine)) {
       result.push(wine);
     } else if (!isImageDataUrl(wine.image)) {
-      result.push(withoutInlineImage(wine));
+      // Empty or unusable values (e.g. `javascript:`). A crop without a picture is pointless.
+      const cleaned = withoutInlineImage(wine);
+      result.push(cleaned.imageId ? cleaned : { ...cleaned, imageCrop: null });
     } else {
       const imageId = createId();
       try {
@@ -66,7 +77,7 @@ export async function moveInlineImages(wines, store, createId, { dropFailed = fa
 export async function embedImages(wines, store) {
   const result = [];
   for (const { imageId, ...wine } of wines) {
-    let image = isImageDataUrl(wine.image) ? wine.image : '';
+    let image = isImageDataUrl(wine.image) || isRemoteImageUrl(wine.image) ? wine.image.trim() : '';
     if (imageId) {
       const blob = await store.loadImage(imageId).catch(() => null);
       if (blob) image = await blobToDataUrl(blob);
@@ -77,9 +88,14 @@ export async function embedImages(wines, store) {
 }
 
 // Deletes pictures no wine refers to any more (e.g. after a crash between two writes).
-export async function removeOrphanImages(wines, store) {
+// Only pictures older than `minAgeMs` are removed: a younger one may have just been
+// stored by another tab that has not saved its wines yet.
+export async function removeOrphanImages(wines, store, { minAgeMs = ORPHAN_MIN_AGE_MS, now = Date.now } = {}) {
   const used = new Set(getImageIds(wines));
-  const orphans = (await store.listImageIds()).filter((id) => !used.has(id));
+  const cutoff = now() - minAgeMs;
+  const orphans = (await store.listImages())
+    .filter(({ id, savedAt }) => !used.has(id) && savedAt <= cutoff)
+    .map(({ id }) => id);
   await Promise.all(orphans.map((id) => store.deleteImage(id)));
   return orphans.length;
 }
