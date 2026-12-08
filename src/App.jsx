@@ -3,7 +3,7 @@ import { decodeCsvFile, detectCsvDelimiter, importWinesFromCsv, suggestCsvMappin
 import { importWinesFromJson, reconcileImportedWines } from './wineImport.js';
 import { downloadWineExport, selectWinesForExport } from './wineExport.js';
 import { readFileAsArrayBuffer, readFileAsText } from './fileReader.js';
-import { getWineFormError } from './wineForm.js';
+import { getWineFormError, hasTastingNotes } from './wineForm.js';
 import { readImageFile } from './wineImage.js';
 import { toStoredImageCrop } from './imageCrop.js';
 import { WineImage } from './WineImage.jsx';
@@ -128,7 +128,7 @@ const T = {
     notes: 'Notizen',
     rating: 'Bewertung',
     sort: 'Sortieren',
-    noWines: 'Keine Weine gefunden.',
+    noNotes: 'Keine Notizen vorhanden.',
     emptyCellar: 'Dein Keller ist noch leer.',
     archiveEmpty: 'Noch keine archivierten Weine.',
     totalBottles: 'Flaschen total',
@@ -292,7 +292,7 @@ const T = {
     notes: 'Notes',
     rating: 'Rating',
     sort: 'Sort',
-    noWines: 'No wines found.',
+    noNotes: 'No tasting notes yet.',
     emptyCellar: 'Your cellar is empty.',
     archiveEmpty: 'No archived wines yet.',
     totalBottles: 'Total bottles',
@@ -1464,7 +1464,9 @@ function App() {
 
               <div className="notes-box">
                 <h3>{t.tastingNotes}</h3>
-                <p>{selectedWine.notes || t.noWines}</p>
+                {hasTastingNotes(selectedWine.notes)
+                  ? <p>{selectedWine.notes}</p>
+                  : <p className="notes-empty">{t.noNotes}</p>}
               </div>
 
               <div className="rating-row">

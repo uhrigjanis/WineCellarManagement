@@ -948,6 +948,12 @@ h1 {
   margin-bottom: 10px;
 }
 
+/* Placeholder when there are no notes, so it does not read like a real note. */
+.notes-box .notes-empty {
+  color: var(--muted);
+  font-style: italic;
+}
+
 .rating-row {
   display: flex;
   align-items: center;
