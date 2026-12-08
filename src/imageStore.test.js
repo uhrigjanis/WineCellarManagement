@@ -46,3 +46,48 @@ test('rejects every call when IndexedDB is not available', async () => {
   await assert.rejects(store.saveImage('a', jpeg('x')), /IndexedDB/);
   await assert.rejects(store.listImageIds(), /IndexedDB/);
 });
+
+// Records the connections the store opens, so a test can close one like the browser does.
+const trackingFactory = () => {
+  const factory = new IDBFactory();
+  const connections = [];
+  return {
+    connections,
+    open(...args) {
+      const request = factory.open(...args);
+      request.addEventListener('success', () => connections.push(request.result));
+      return request;
+    },
+  };
+};
+
+test('opens a new connection when the browser closed the old one', async () => {
+  const indexedDB = trackingFactory();
+  const store = createImageStore({ indexedDB });
+  await store.saveImage('a', jpeg('pixels'));
+  indexedDB.connections[0].close(); // no close event, like Safari after a long background phase
+
+  assert.equal(await (await store.loadImage('a')).text(), 'pixels');
+  await store.saveImage('b', jpeg('more'));
+  assert.equal(indexedDB.connections.length, 2);
+});
+
+test('opens a new connection after a close event', async () => {
+  const indexedDB = trackingFactory();
+  const store = createImageStore({ indexedDB });
+  await store.saveImage('a', jpeg('pixels'));
+  indexedDB.connections[0].close();
+  indexedDB.connections[0].onclose();
+
+  assert.deepEqual(await store.listImageIds(), ['a']);
+  assert.equal(indexedDB.connections.length, 2);
+});
+
+test('lists images with the time they were saved', async () => {
+  let time = 1000;
+  const store = createImageStore({ indexedDB: new IDBFactory(), now: () => time });
+  await store.saveImage('a', jpeg('1'));
+  time = 2000;
+  await store.saveImage('b', jpeg('2'));
+  assert.deepEqual(await store.listImages(), [{ id: 'a', savedAt: 1000 }, { id: 'b', savedAt: 2000 }]);
+});

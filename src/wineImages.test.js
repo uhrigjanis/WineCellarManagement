@@ -8,6 +8,7 @@ import {
   embedImages,
   getImageIds,
   moveInlineImages,
+  needsImageMove,
   removeOrphanImages,
 } from './wineImages.js';
 
@@ -49,7 +50,7 @@ test('moves inline images to the image store and keeps only a reference', async 
   assert.deepEqual(result.failed, []);
   assert.deepEqual(result.wines, [
     { id: 'w1', name: 'Riesling', imageId: 'img-1', imageCrop: { x: 10, y: 20, zoom: 2, fit: 'cover' } },
-    { id: 'w2', name: 'Pinot' },
+    { id: 'w2', name: 'Pinot', imageCrop: null },
     { id: 'w3', name: 'Merlot', imageId: 'existing' },
   ]);
   assert.equal(await (await store.loadImage('img-1')).text(), 'pixels');
@@ -71,11 +72,23 @@ test('can drop images that cannot be stored', async () => {
   assert.deepEqual(result.wines, [{ id: 'w1', name: 'Riesling', imageCrop: null }]);
 });
 
-test('drops inline values that are not images', async () => {
+test('drops inline values that are not images, with their crop', async () => {
   const store = createStore();
-  const result = await moveInlineImages([{ id: 'w1', name: 'A', image: 'javascript:alert(1)' }], store, idsFrom('img-1'));
-  assert.deepEqual(result.wines, [{ id: 'w1', name: 'A' }]);
+  const crop = { x: 1, y: 1, zoom: 1, fit: 'cover' };
+  const result = await moveInlineImages([{ id: 'w1', name: 'A', image: 'javascript:alert(1)', imageCrop: crop }], store, idsFrom('img-1'));
+  assert.deepEqual(result.wines, [{ id: 'w1', name: 'A', imageCrop: null }]);
   assert.deepEqual(await store.listImageIds(), []);
+});
+
+test('keeps pictures linked from the web', async () => {
+  const store = createStore();
+  const wine = { id: 'w1', name: 'A', image: 'https://example.com/label.jpg', imageCrop: { x: 1, y: 1, zoom: 1, fit: 'cover' } };
+  const result = await moveInlineImages([wine], store, idsFrom('img-1'));
+  assert.equal(result.wines[0], wine);
+  assert.equal(result.moved, 0);
+  assert.deepEqual(result.failed, []);
+  assert.equal(needsImageMove(wine), false);
+  assert.deepEqual(await embedImages([wine], store), [wine]);
 });
 
 test('embeds stored images as data URLs for the JSON export', async () => {
@@ -108,9 +121,22 @@ test('removes images no wine refers to', async () => {
   const store = createStore();
   await store.saveImage('keep', dataUrlToBlob(DATA_URL));
   await store.saveImage('orphan', dataUrlToBlob(DATA_URL));
-  const removed = await removeOrphanImages([{ id: 'w1', imageId: 'keep' }, { id: 'w2' }], store);
+  const later = () => Date.now() + 2 * 60 * 60 * 1000;
+  const removed = await removeOrphanImages([{ id: 'w1', imageId: 'keep' }, { id: 'w2' }], store, { now: later });
   assert.equal(removed, 1);
   assert.deepEqual(await store.listImageIds(), ['keep']);
+});
+
+test('keeps recent orphans, which another tab may still be saving', async () => {
+  let time = 10_000_000;
+  const store = createImageStore({ indexedDB: new IDBFactory(), now: () => time });
+  await store.saveImage('old', dataUrlToBlob(DATA_URL));
+  time += 2 * 60 * 60 * 1000;
+  await store.saveImage('new', dataUrlToBlob(DATA_URL));
+
+  const removed = await removeOrphanImages([{ id: 'w1' }], store, { now: () => time });
+  assert.equal(removed, 1);
+  assert.deepEqual(await store.listImageIds(), ['new']);
 });
 
 test('lists the image ids of wines', () => {

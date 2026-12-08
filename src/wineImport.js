@@ -141,3 +141,30 @@ export function importWinesFromJson(json, existingWines = [], createId = () => c
 
   return { wines, errors, messages, skipped };
 }
+
+// Checks wines from `importWinesFromJson` again against the wines as they are now.
+// The import waits for its pictures to be stored; wines added or moved meanwhile
+// must not end up duplicated or sharing a slot.
+export function reconcileImportedWines(imported, existingWines = []) {
+  const knownKeys = new Set(existingWines.map(duplicateKey));
+  const occupied = getOccupiedPositions(existingWines);
+  const wines = [];
+  const dropped = [];
+  const messages = [];
+
+  imported.forEach((wine) => {
+    if (knownKeys.has(duplicateKey(wine))) {
+      messages.push(`Skipped duplicate wine: ${wine.name}.`);
+      dropped.push(wine);
+      return;
+    }
+    const positions = Array.isArray(wine.positions) ? wine.positions : [];
+    const taken = positions.filter((position) => occupied.has(positionKey(position)));
+    if (taken.length) {
+      messages.push(`Ignored shelf positions for ${wine.name}: ${taken.map((value) => describeRejectedPosition({ value, reason: 'occupied' })).join(', ')}.`);
+    }
+    wines.push(taken.length ? { ...wine, positions: positions.filter((position) => !taken.includes(position)) } : wine);
+  });
+
+  return { wines, dropped, messages };
+}

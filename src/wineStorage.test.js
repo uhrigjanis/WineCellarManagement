@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isQuotaError, loadWines, saveWines } from './wineStorage.js';
+import { isQuotaError, loadWines, readWines, saveWines } from './wineStorage.js';
 
 const createStorage = (initial = {}) => {
   const data = { ...initial };
@@ -52,4 +52,13 @@ test('recognises quota errors of different browsers', () => {
   assert.equal(isQuotaError({ name: 'AbortError', inner: quotaError() }), false);
   assert.equal(isQuotaError(new Error('other')), false);
   assert.equal(isQuotaError(null), false);
+});
+
+test('tells whether stored wines could be read', () => {
+  assert.deepEqual(readWines(createStorage({ k: '[{"id":"1"}]' }), 'k'), { wines: [{ id: '1' }], ok: true });
+  assert.deepEqual(readWines(createStorage(), 'k'), { wines: [], ok: true }, 'nothing stored yet is fine');
+  assert.deepEqual(readWines(createStorage({ k: '{broken' }), 'k'), { wines: [], ok: false });
+  assert.deepEqual(readWines(createStorage({ k: '{"id":"1"}' }), 'k'), { wines: [], ok: false });
+  const unreadable = { getItem: () => { throw new Error('denied'); } };
+  assert.deepEqual(readWines(unreadable, 'k'), { wines: [], ok: false });
 });

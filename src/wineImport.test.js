@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { importWinesFromJson } from './wineImport.js';
+import { importWinesFromJson, reconcileImportedWines } from './wineImport.js';
 import { serializeWinesAsJson } from './wineExport.js';
 
 const validWine = {
@@ -188,4 +188,30 @@ test('ignores image references from other devices but keeps inline pictures', ()
   const [wine] = importWinesFromJson(json, [], () => 'generated-id').wines;
   assert.equal(wine.image, image);
   assert.equal('imageId' in wine, false);
+});
+
+test('re-checks imported wines against wines added or moved while pictures were stored', () => {
+  const imported = importWinesFromJson(JSON.stringify([
+    { ...validWine, qty: 2, positions: [{ row: 1, slot: 1 }, { row: 1, slot: 2 }] },
+    { ...validWine, name: 'Second', positions: [{ row: 2, slot: 1 }] },
+  ]), [], () => crypto.randomUUID()).wines;
+  const now = [
+    { id: 'a', name: 'Barolo', producer: 'X', vintage: 2010, qty: 1, positions: [{ row: 1, slot: 1 }] },
+    { id: 'b', name: 'Second', producer: validWine.producer, vintage: validWine.vintage, qty: 1, positions: [] },
+  ];
+
+  const result = reconcileImportedWines(imported, now);
+
+  assert.equal(result.wines.length, 1);
+  assert.deepEqual(result.wines[0].positions, [{ row: 1, slot: 2 }]);
+  assert.deepEqual(result.dropped.map(({ name }) => name), ['Second']);
+  assert.match(result.messages.join(' '), /Château Margaux: R1\/P1 \(occupied\)/);
+  assert.match(result.messages.join(' '), /Skipped duplicate wine: Second/);
+});
+
+test('leaves imported wines unchanged when nothing conflicts', () => {
+  const imported = importWinesFromJson(JSON.stringify([{ ...validWine, qty: 1, positions: [{ row: 1, slot: 1 }] }]), [], () => 'id').wines;
+  const result = reconcileImportedWines(imported, []);
+  assert.equal(result.wines[0], imported[0]);
+  assert.deepEqual(result.messages, []);
 });

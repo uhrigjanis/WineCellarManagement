@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { decodeCsvFile, detectCsvDelimiter, importWinesFromCsv, suggestCsvMapping } from './csvImport.js';
-import { importWinesFromJson } from './wineImport.js';
+import { importWinesFromJson, reconcileImportedWines } from './wineImport.js';
 import { downloadWineExport, selectWinesForExport } from './wineExport.js';
 import { readFileAsArrayBuffer, readFileAsText } from './fileReader.js';
 import { getWineFormError } from './wineForm.js';
@@ -10,8 +10,8 @@ import { WineImage } from './WineImage.jsx';
 import { ImageCropEditor } from './ImageCropEditor.jsx';
 import { ImageLightbox } from './ImageLightbox.jsx';
 import { imageStore } from './imageStore.js';
-import { isQuotaError, loadWines, saveWines } from './wineStorage.js';
-import { embedImages, getImageIds, moveInlineImages, removeOrphanImages } from './wineImages.js';
+import { isQuotaError, readWines, saveWines } from './wineStorage.js';
+import { embedImages, getImageIds, moveInlineImages, needsImageMove, removeOrphanImages } from './wineImages.js';
 import { useImageUrls } from './useImageUrls.js';
 import { scanWineLabel } from './labelScan.js';
 import { applyLabelSuggestions } from './labelSuggestions.js';
@@ -151,7 +151,8 @@ const T = {
     pictureError: 'Das Bild konnte nicht gespeichert werden.',
     storageFull: 'Der Speicher ist voll, die Änderung wurde nicht gespeichert. Exportiere ein Backup und entferne Bilder, die du nicht brauchst.',
     storageWriteError: 'Die Änderung konnte nicht gespeichert werden. Der Browser erlaubt gerade keinen Zugriff auf den Speicher.',
-    importPicturesFailed: (names) => `Bilder nicht übernommen, weil der Speicher voll ist: ${names.join(', ')}.`,
+    importPicturesFull: (names) => `Bilder nicht übernommen, weil der Speicher voll ist: ${names.join(', ')}.`,
+    importPicturesFailed: (names) => `Bilder konnten nicht übernommen werden: ${names.join(', ')}.`,
     exportError: 'Der Export konnte nicht erstellt werden.',
     cropArea: 'Bildausschnitt',
     cropHelp: 'Bild ziehen, um es zu verschieben. Zoomen mit dem Regler, dem Mausrad oder zwei Fingern. Der Rahmen zeigt, was in der Karte und der Detailansicht zu sehen ist.',
@@ -314,7 +315,8 @@ const T = {
     pictureError: 'The picture could not be saved.',
     storageFull: 'Storage is full, so the change was not saved. Export a backup and remove pictures you no longer need.',
     storageWriteError: 'The change could not be saved. The browser does not allow access to storage right now.',
-    importPicturesFailed: (names) => `Pictures not imported because storage is full: ${names.join(', ')}.`,
+    importPicturesFull: (names) => `Pictures not imported because storage is full: ${names.join(', ')}.`,
+    importPicturesFailed: (names) => `Pictures could not be imported: ${names.join(', ')}.`,
     exportError: 'The export could not be created.',
     cropArea: 'Picture crop',
     cropHelp: 'Drag the picture to move it. Zoom with the slider, the mouse wheel or two fingers. The frame shows what the card and the detail view show.',
@@ -434,7 +436,10 @@ function CountryFlag({ country }) {
 
 function App() {
   const [lang, setLang] = useState('de');
-  const [wines, setWines] = useState(() => loadWines(localStorage, STORAGE_KEY));
+  // Whether the stored wines could be read at start; the orphan cleanup relies on it.
+  const initialLoadRef = useRef(null);
+  if (!initialLoadRef.current) initialLoadRef.current = readWines(localStorage, STORAGE_KEY);
+  const [wines, setWines] = useState(() => initialLoadRef.current.wines);
   const winesRef = useRef(wines);
   winesRef.current = wines;
   // 'quota' or 'write' when the last change could not be stored.
@@ -443,6 +448,8 @@ function App() {
   const imageUrls = useImageUrls(imageStore, imageIds);
   const imageMigrationRef = useRef(false);
   const savingRef = useRef(false);
+  // While a wine is being saved the form must stay open (see handleSaveWine).
+  const [isSaving, setIsSaving] = useState(false);
   const [tab, setTab] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
   const [selectedExportIds, setSelectedExportIds] = useState([]);
@@ -545,10 +552,13 @@ function App() {
     imageMigrationRef.current = true;
 
     (async () => {
-      // Runs before the user can add pictures, so only leftovers of earlier sessions are removed.
-      await removeOrphanImages(winesRef.current, imageStore);
+      // Only with a reliably loaded, non-empty list: an unreadable or empty list would
+      // make every stored picture look unused. Recent orphans are kept, see removeOrphanImages.
+      if (initialLoadRef.current.ok && winesRef.current.length) {
+        await removeOrphanImages(winesRef.current, imageStore);
+      }
 
-      const legacy = winesRef.current.filter((wine) => 'image' in wine);
+      const legacy = winesRef.current.filter(needsImageMove);
       if (legacy.length) {
         const result = await moveInlineImages(legacy, imageStore, createId);
         if (result.failed.length) console.warn('Some pictures could not be moved to IndexedDB', result.failed);
@@ -699,6 +709,7 @@ function App() {
     // The picture is stored first. The wine is only saved once that worked,
     // and the form stays open with the user's input if anything fails.
     savingRef.current = true;
+    setIsSaving(true);
     try {
       if (pendingImage) {
         const imageId = createId();
@@ -719,6 +730,12 @@ function App() {
 
       const current = winesRef.current;
       const previous = editingId ? current.find((wine) => wine.id === editingId) : null;
+      // The startup migration may have moved the old inline picture while the form was
+      // open. If the user kept that picture, keep the moved copy instead of the inline one.
+      if (!pendingImage && !cleaned.imageId && previous?.imageId && cleaned.image && !('image' in previous)) {
+        cleaned.imageId = previous.imageId;
+        delete cleaned.image;
+      }
       const updateEdited = (wine) => {
         if (wine.id !== editingId) return wine;
         const { image, ...rest } = wine; // the form decides whether an old inline picture stays
@@ -740,6 +757,7 @@ function App() {
       }
     } finally {
       savingRef.current = false;
+      setIsSaving(false);
     }
     if (!editingId) setTab(0);
 
@@ -897,9 +915,18 @@ function App() {
     try {
       const result = importWinesFromJson(await readFileAsText(file), wines, createId, { shelf });
       const stored = await moveInlineImages(result.wines, imageStore, createId, { dropFailed: true });
-      result.wines = stored.wines;
-      if (stored.failed.length) result.messages.push(t.importPicturesFailed(stored.failed.map(({ name }) => name)));
+      const full = stored.failed.filter(({ quota }) => quota).map(({ name }) => name);
+      const otherFailures = stored.failed.filter(({ quota }) => !quota).map(({ name }) => name);
+      if (full.length) result.messages.push(t.importPicturesFull(full));
+      if (otherFailures.length) result.messages.push(t.importPicturesFailed(otherFailures));
       if (stored.moved) requestPersistentStorage();
+      // Storing the pictures took a while: check against the wines as they are now.
+      const reconciled = reconcileImportedWines(stored.wines, winesRef.current);
+      reconciled.dropped.forEach(({ imageId }) => {
+        if (imageId) imageStore.deleteImage(imageId).catch(() => {});
+      });
+      result.wines = reconciled.wines;
+      result.messages.push(...reconciled.messages);
       if (result.wines.length) {
         setWines((current) => [...result.wines, ...current]);
         setTab(0);
@@ -1622,11 +1649,11 @@ function App() {
       )}
 
       {modalOpen && (
-        <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
+        <div className="modal-backdrop" onClick={() => { if (!isSaving) setModalOpen(false); }}>
           <div className="modal-card" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <h3>{editingId ? 'Wein bearbeiten' : t.addWine}</h3>
-              <button className="ghost-button small" onClick={() => setModalOpen(false)}>×</button>
+              <button className="ghost-button small" onClick={() => setModalOpen(false)} disabled={isSaving}>×</button>
             </div>
 
             <div className="modal-form">
@@ -1801,8 +1828,10 @@ function App() {
 
             <div className="modal-actions">
               {formError && <p className="field-error" role="alert">{formError}</p>}
-              <button className="ghost-button" onClick={() => setModalOpen(false)}>{t.cancel}</button>
-              <button className="primary-button" onClick={handleSaveWine}>{editingId ? t.saveChanges : t.addToCellar}</button>
+              <button className="ghost-button" onClick={() => setModalOpen(false)} disabled={isSaving}>{t.cancel}</button>
+              <button className="primary-button" onClick={handleSaveWine} disabled={isSaving} aria-busy={isSaving}>
+                {isSaving ? '…' : editingId ? t.saveChanges : t.addToCellar}
+              </button>
             </div>
           </div>
         </div>

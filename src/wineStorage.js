@@ -8,14 +8,18 @@ export function isQuotaError(error) {
     || error.code === 1014;
 }
 
-export function loadWines(storage, key) {
+// `ok` is false when stored data exists but could not be read. The app then starts
+// empty, and nothing may be cleaned up based on that empty list.
+export function readWines(storage, key) {
   try {
     const parsed = JSON.parse(storage.getItem(key) ?? '[]');
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? { wines: parsed, ok: true } : { wines: [], ok: false };
   } catch {
-    return [];
+    return { wines: [], ok: false };
   }
 }
+
+export const loadWines = (storage, key) => readWines(storage, key).wines;
 
 // Never throws: a full storage must not take the whole app down.
 export function saveWines(storage, key, wines) {
