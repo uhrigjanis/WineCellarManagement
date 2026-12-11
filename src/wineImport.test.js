@@ -215,3 +215,12 @@ test('leaves imported wines unchanged when nothing conflicts', () => {
   assert.equal(result.wines[0], imported[0]);
   assert.deepEqual(result.messages, []);
 });
+
+test('imports notes as text', () => {
+  const result = importWinesFromJson(JSON.stringify([
+    { ...validWine, notes: 1995 },
+    { ...validWine, name: 'Second', notes: null },
+  ]), [], () => crypto.randomUUID());
+  assert.equal(result.wines[0].notes, '1995');
+  assert.equal(result.wines[1].notes, '');
+});
